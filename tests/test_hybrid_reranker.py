@@ -42,6 +42,10 @@ docs = [
 
 
 query = "How can disaster-affected families receive food assistance?"
+sub_queries = [
+    "How do volunteers distribute food to disaster-affected families?",
+    "What emergency food assistance is available to disaster victims?"
+]
 
 
 vector_store = create_vector_store(docs)
@@ -109,6 +113,7 @@ reranked_documents = [
 distilled_docs = distill_context(
     query=query,
     documents=reranked_documents,
+    sub_queries=sub_queries,
     max_sentences=3
 )
 

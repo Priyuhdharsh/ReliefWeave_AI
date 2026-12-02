@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 # Ingestion
@@ -7,8 +8,13 @@ from src.ingestion.splitter import split_documents
 # Retrieval
 from src.retrieval.vector_store import create_vector_store
 from src.retrieval.bm25_retriever import create_bm25_index
-from src.retrieval.hybrid_retriever import hybrid_search
-from src.retrieval.reranker import load_reranker, rerank_documents
+from src.retrieval.reranker import load_reranker
+
+# Multi-query retrieval
+from src.retrieval.multiquery_retriever import (
+    multi_query_retrieve,
+    rerank_multi_query_results
+)
 
 # Post-retrieval
 from src.retrieval.context_distiller import distill_context
@@ -18,11 +24,10 @@ from src.retrieval.citation import generate_citations
 def main():
 
     # --------------------------------------------------
-    # STEP 1: FIND ACTUAL TXT DOCUMENTS
+    # STEP 1: DOCUMENT INGESTION
     # --------------------------------------------------
 
     project_root = Path(__file__).resolve().parents[1]
-
     data_path = project_root / "data" / "documents"
 
     files = sorted(data_path.glob("*.txt"))
@@ -39,7 +44,6 @@ def main():
     for file in files:
 
         doc = load_txt(str(file))
-
         documents.append(doc)
 
         print("Loaded:", file.name)
@@ -57,6 +61,7 @@ def main():
     print("Total chunks:", len(chunks))
 
     for chunk in chunks:
+
         print("Source:", chunk.metadata["source"])
         print("Content:", chunk.page_content[:100])
         print("-" * 50)
@@ -82,60 +87,67 @@ def main():
     print("BM25 index created successfully.")
 
     # --------------------------------------------------
-    # STEP 5: HYBRID RETRIEVAL
+    # STEP 5: MULTI-QUERY RETRIEVAL
     # --------------------------------------------------
+
+    print("\n========== MULTI-QUERY RETRIEVAL ==========\n")
 
     query = (
         "How can disaster-affected families "
-        "receive food assistance?"
+        "receive food, clean water and medical assistance?"
     )
 
-    print("\n========== HYBRID RETRIEVAL ==========\n")
-
-    hybrid_results = hybrid_search(
+    multi_query_results = multi_query_retrieve(
+        query=query,
         vector_store=vector_store,
         bm25=bm25,
-        docs=chunks,
-        query=query
+        docs=chunks
     )
 
-    if not hybrid_results:
-        raise RuntimeError("Hybrid retrieval returned no results.")
+    if not multi_query_results:
+        raise RuntimeError(
+            "Multi-query retrieval returned no results."
+        )
 
-    for item in hybrid_results:
+    print(
+        "\nUnique retrieved documents:",
+        len(multi_query_results)
+    )
 
-        print("Hybrid Score:", item["hybrid_score"])
+    for item in multi_query_results:
+
         print("Document:", item["document"].page_content)
+        print("Retrieval matches:", item["retrieval_matches"])
         print("-" * 50)
 
-    hybrid_documents = [
-        item["document"]
-        for item in hybrid_results
-    ]
-
     # --------------------------------------------------
-    # STEP 6: CROSS-ENCODER RERANKING
+    # STEP 6: SUB-QUERY-AWARE RERANKING
     # --------------------------------------------------
 
     print("\n========== RERANKING ==========\n")
 
     reranker = load_reranker()
 
-    final_results = rerank_documents(
-        model=reranker,
-        query=query,
-        documents=hybrid_documents,
-        top_k=3
+    final_results = rerank_multi_query_results(
+        results=multi_query_results,
+        reranker=reranker,
+        top_k_per_query=1
     )
 
     if not final_results:
-        raise RuntimeError("Reranking returned no results.")
+        raise RuntimeError(
+            "Reranking returned no results."
+        )
 
-    for rank, item in enumerate(final_results, start=1):
+    for item in final_results:
 
-        print("Rank:", rank)
-        print("Score:", item["rerank_score"])
         print("Document:", item["document"].page_content)
+
+        for match in item["rerank_matches"]:
+
+            print("Sub-query:", match["sub_query"])
+            print("Rerank Score:", match["rerank_score"])
+
         print("-" * 50)
 
     # --------------------------------------------------
@@ -149,14 +161,26 @@ def main():
         for item in final_results
     ]
 
+    sub_queries = [
+        match["sub_query"]
+        for item in multi_query_results
+        for match in item["retrieval_matches"]
+    ]
+
+    # Remove duplicate sub-queries while preserving order
+    sub_queries = list(dict.fromkeys(sub_queries))
+
     distilled_docs = distill_context(
         query=query,
         documents=reranked_documents,
+        sub_queries=sub_queries,
         max_sentences=3
     )
 
     if not distilled_docs:
-        raise RuntimeError("Context distillation returned no documents.")
+        raise RuntimeError(
+            "Context distillation returned no documents."
+        )
 
     for doc in distilled_docs:
 
@@ -182,19 +206,24 @@ def main():
         print(f"[{citation_id}] {source}")
 
     # --------------------------------------------------
-    # FINAL RESULT
+    # STEP 9: PIPELINE SUMMARY
     # --------------------------------------------------
 
     print("\n========== PIPELINE SUMMARY ==========\n")
 
     print("Documents loaded:", len(documents))
     print("Chunks created:", len(chunks))
-    print("Hybrid results:", len(hybrid_results))
+    print("Multi-query results:", len(multi_query_results))
     print("Reranked results:", len(final_results))
     print("Distilled documents:", len(distilled_docs))
-    print("Citations generated:", len(citation_result["references"]))
+    print(
+        "Citations generated:",
+        len(citation_result["references"])
+    )
 
-    print("\nRELIEFWEAVE END-TO-END TEST COMPLETED SUCCESSFULLY!")
+    print(
+        "\nRELIEFWEAVE END-TO-END TEST COMPLETED SUCCESSFULLY!"
+    )
 
 
 if __name__ == "__main__":

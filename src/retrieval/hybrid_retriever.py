@@ -6,9 +6,6 @@ from src.core.config import load_config
 def normalize_scores(scores, lower_is_better=False):
     """
     Normalize scores between 0 and 1.
-
-    lower_is_better=True is used for FAISS distances.
-    lower_is_better=False is used for BM25 relevance scores.
     """
 
     if not scores:
@@ -17,7 +14,6 @@ def normalize_scores(scores, lower_is_better=False):
     min_score = min(scores.values())
     max_score = max(scores.values())
 
-    # Handle the case where all scores are equal
     if max_score == min_score:
         return {
             key: 1.0
@@ -41,52 +37,43 @@ def normalize_scores(scores, lower_is_better=False):
     return normalized
 
 
-def hybrid_search(vector_store, bm25, docs, query):
+def hybrid_search(
+    vector_store,
+    bm25,
+    docs,
+    query,
+    k_semantic=None,
+    k_sparse=None
+):
     """
     Perform hybrid retrieval using FAISS and BM25.
-
-    Steps:
-    1. Retrieve documents from FAISS.
-    2. Retrieve documents from BM25.
-    3. Collect unique candidate documents.
-    4. Normalize retrieval scores.
-    5. Calculate weighted hybrid scores.
-    6. Rank documents by hybrid score.
     """
 
-    # Load configuration
     config = load_config()
 
-    k_semantic = config.hybrid.k_semantic
-    k_sparse = config.hybrid.k_sparse
+    if k_semantic is None:
+        k_semantic = config.hybrid.k_semantic
+
+    if k_sparse is None:
+        k_sparse = config.hybrid.k_sparse
 
     semantic_weight = config.hybrid.weights.semantic
     bm25_weight = config.hybrid.weights.bm25
-
-    # --------------------------------------------------
-    # STEP 1: FAISS retrieval
-    # --------------------------------------------------
 
     faiss_results = vector_store.similarity_search_with_score(
         query,
         k=k_semantic
     )
 
-    # Store FAISS distances using document content as key
     faiss_scores = {}
 
     for doc, distance in faiss_results:
         faiss_scores[doc.page_content] = float(distance)
 
-    # --------------------------------------------------
-    # STEP 2: BM25 retrieval
-    # --------------------------------------------------
-
     tokenized_query = tokenize_text(query)
 
     bm25_all_scores = bm25.get_scores(tokenized_query)
 
-    # Get the indices of the top BM25 documents
     bm25_ranked_indices = sorted(
         range(len(bm25_all_scores)),
         key=lambda i: bm25_all_scores[i],
@@ -95,22 +82,17 @@ def hybrid_search(vector_store, bm25, docs, query):
 
     top_bm25_indices = bm25_ranked_indices[:k_sparse]
 
-    # Store BM25 scores using document content as key
     bm25_scores = {}
 
     for index in top_bm25_indices:
         doc = docs[index]
+
         bm25_scores[doc.page_content] = float(
             bm25_all_scores[index]
         )
 
-    # --------------------------------------------------
-    # STEP 3: Candidate collection
-    # --------------------------------------------------
-
     candidates = {}
 
-    # Add FAISS documents
     for doc, distance in faiss_results:
 
         content = doc.page_content
@@ -121,7 +103,6 @@ def hybrid_search(vector_store, bm25, docs, query):
             "bm25_score": None
         }
 
-    # Add BM25 documents
     for index in top_bm25_indices:
 
         doc = docs[index]
@@ -139,10 +120,6 @@ def hybrid_search(vector_store, bm25, docs, query):
                 bm25_all_scores[index]
             )
 
-    # --------------------------------------------------
-    # STEP 4: Score normalization
-    # --------------------------------------------------
-
     normalized_faiss = normalize_scores(
         faiss_scores,
         lower_is_better=True
@@ -152,10 +129,6 @@ def hybrid_search(vector_store, bm25, docs, query):
         bm25_scores,
         lower_is_better=False
     )
-
-    # --------------------------------------------------
-    # STEP 5: Weighted score fusion
-    # --------------------------------------------------
 
     hybrid_results = []
 
@@ -176,10 +149,6 @@ def hybrid_search(vector_store, bm25, docs, query):
             "bm25_score": bm25_score,
             "hybrid_score": hybrid_score
         })
-
-    # --------------------------------------------------
-    # STEP 6: Final ranking
-    # --------------------------------------------------
 
     hybrid_results.sort(
         key=lambda item: item["hybrid_score"],

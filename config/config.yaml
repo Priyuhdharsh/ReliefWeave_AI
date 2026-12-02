@@ -7,6 +7,12 @@ embedding:
   gemini:
     model: models/gemini-embedding-2
 
+llm:
+  provider: openai
+
+  openai:
+    model: gpt-4.1-mini
+
 hybrid:
   k_semantic: 5
   k_sparse: 5
@@ -16,3 +22,8 @@ hybrid:
     bm25: 0.4
 
   normalize: true
+
+crag:
+  max_retries: 2
+  stop_if_no_new_evidence: true
+  fallback_on_insufficient_evidence: true

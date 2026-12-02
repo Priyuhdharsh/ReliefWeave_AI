@@ -6,13 +6,6 @@ from src.utils.env_utils import get_env_variable
 
 
 
-from langchain_openai import OpenAIEmbeddings
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
-
-from src.core.config import load_config
-from src.utils.env_utils import get_env_variable
-
-
 def get_embedding_model():
 
     config = load_config()
