@@ -1,4 +1,4 @@
-from src.retrieval.crag_schema import (
+from src.schemas.crag_schema import (
     EvidenceAssessment,
     CRAGEvaluation
 )

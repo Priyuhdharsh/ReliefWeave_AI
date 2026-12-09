@@ -1,5 +1,3 @@
-import json
-import re
 from pathlib import Path
 from typing import TypedDict
 
@@ -10,6 +8,16 @@ from src.core.config import load_config
 # LLM
 from src.models.llm import get_llm
 
+# Self-RAG relevance evaluation (ISREL)
+from src.retrieval.self_rag import (
+    should_retrieve,
+    evaluate_retrieved_documents
+)
+from src.evaluation.support_evaluator import evaluate_support
+from src.evaluation.usefulness_evaluator import evaluate_usefulness
+
+from src.schemas.self_rag_schema import RelevanceEvaluation
+
 # Ingestion
 from src.ingestion.loader import load_txt
 from src.ingestion.splitter import split_documents
@@ -18,12 +26,17 @@ from src.ingestion.splitter import split_documents
 from src.retrieval.query_classifier import classify_query
 from src.retrieval.query_decomposer import decompose_query
 from src.retrieval.query_rewriter import rewrite_query
+from src.retrieval.query_priority import classify_query_priority
 
 # Retrieval
 from src.retrieval.vector_store import create_vector_store
 from src.retrieval.bm25_retriever import create_bm25_index
 from src.retrieval.hybrid_retriever import hybrid_search
-from src.retrieval.retrieval_evaluator import evaluate_retrieval_coverage
+from src.retrieval.retrieval_evaluator import (
+    evaluate_retrieval_coverage,
+    load_ground_truth,
+    evaluate_query_against_ground_truth
+)
 from src.retrieval.reranker import load_reranker, rerank_documents
 
 # Context processing
@@ -34,7 +47,7 @@ from src.retrieval.citation import generate_citations
 from src.retrieval.crag_evaluator import (
     evaluate_retrieval_quality
 )
-from src.retrieval.crag_schema import CRAGEvaluation
+from src.schemas.crag_schema import CRAGEvaluation
 
 from src.workflows.crag_router import (
     route_crag_decision,
@@ -50,11 +63,17 @@ from src.workflows.crag_router import (
 
 class AgenticState(TypedDict):
     query: str
+    requires_retrieval: bool
     query_type: str
     sub_queries: list
+    essential_sub_queries: list[int]
+    supplementary_sub_queries: list[int]
     documents: list
     coverage_report: dict
     relevance: str
+    relevance_evaluation: RelevanceEvaluation | None
+    support_evaluation: object | None
+    usefulness_evaluation: object | None
     answer: str
     citation_context: str
     references: dict
@@ -65,6 +84,64 @@ class AgenticState(TypedDict):
     new_document_count: int
     evidence_status: str
     fallback_reason: str
+    ground_truth_query_id: str | None
+    ground_truth_metrics: dict
+    benchmark_mode: bool
+    benchmark_top_k: int
+    reranked_documents: list
+
+# ==========================================
+# SELF-RAG RETRIEVAL DECISION
+# ==========================================
+
+def retrieval_decision_node(state: AgenticState):
+    """Decide whether retrieval is required."""
+    query = state["query"]
+
+    print("\\n========== SELF-RAG RETRIEVAL DECISION ==========")
+    print("Query:", query)
+
+    # Benchmark mode forces retrieval so retrieval metrics are not affected
+    # by Self-RAG deciding to answer directly without searching the corpus.
+    if state.get("benchmark_mode", False):
+        requires_retrieval = True
+        print("Benchmark mode: retrieval forced.")
+    else:
+        llm = get_llm()
+        requires_retrieval = should_retrieve(
+            query=query,
+            llm=llm
+        )
+
+    print("Requires retrieval:", requires_retrieval)
+    return {"requires_retrieval": requires_retrieval}
+
+
+def route_after_retrieval_decision(state: AgenticState):
+    if state["requires_retrieval"]:
+        return "retrieve"
+    return "direct_answer"
+
+
+def direct_answer_node(state: AgenticState):
+    """Answer directly when the query does not require knowledge-base retrieval."""
+    llm = get_llm()
+    prompt = (
+        "Answer the user's question directly using general knowledge. "
+        "Do not claim that you consulted the ReliefWeave knowledge base.\\n\\n"
+        f"Question: {state['query']}"
+    )
+    response = llm.invoke(prompt)
+    answer = response.content if hasattr(response, "content") else str(response)
+
+    print("\\n========== DIRECT ANSWER (NO RETRIEVAL) ==========")
+    print(answer)
+
+    return {
+        "answer": answer,
+        "evidence_status": "not_required"
+    }
+
 
 # ==========================================
 # QUERY CLASSIFIER NODE
@@ -112,7 +189,7 @@ def decompose_query_node(state: AgenticState):
     query = state["query"]
     query_type = state["query_type"]
 
-    print("\n========== QUERY DECOMPOSITION ==========")
+    print("\\n========== QUERY DECOMPOSITION ==========")
 
     if query_type == "multi_part":
         sub_queries = decompose_query(query)
@@ -125,7 +202,24 @@ def decompose_query_node(state: AgenticState):
     for index, sub_query in enumerate(sub_queries, start=1):
         print(f"{index}. {sub_query}")
 
-    return {"sub_queries": sub_queries}
+    # Classify sub-queries according to the original user's intent.
+    priority_result = classify_query_priority(
+        original_query=query,
+        sub_queries=sub_queries
+    )
+
+    essential_sub_queries = priority_result["essential_sub_queries"]
+    supplementary_sub_queries = priority_result["supplementary_sub_queries"]
+
+    print("\\n========== QUERY PRIORITY CLASSIFICATION ==========")
+    print("Essential sub-query indexes:", essential_sub_queries)
+    print("Supplementary sub-query indexes:", supplementary_sub_queries)
+
+    return {
+        "sub_queries": sub_queries,
+        "essential_sub_queries": essential_sub_queries,
+        "supplementary_sub_queries": supplementary_sub_queries
+    }
 
 
 # ==========================================
@@ -261,22 +355,98 @@ def evaluate_coverage_node(state: AgenticState):
 def rerank_documents_node(state: AgenticState, reranker):
     query = state["query"]
     documents = state["documents"]
+    benchmark_mode = state.get("benchmark_mode", False)
+
+    # Keep normal application behavior at Top 3. Use the configured K only
+    # during offline benchmark runs.
+    top_k = (
+        state.get("benchmark_top_k", 5)
+        if benchmark_mode
+        else 3
+    )
 
     print("\n========== RERANKING ==========")
+    print("Reranking Top K:", top_k)
 
     reranked_results = rerank_documents(
         model=reranker,
         query=query,
         documents=documents,
-        top_k=3
+        top_k=top_k
     )
+
+    print("\n========== RERANKED DOCUMENT CONTENT ==========")
+
+    for index, item in enumerate(reranked_results, start=1):
+        print(f"\nDocument {index}")
+        print("Score:", item["rerank_score"])
+        print("Content:", item["document"].page_content)
 
     reranked_documents = [
         item["document"] for item in reranked_results
     ]
 
-    print("Reranked documents:", len(reranked_documents))
-    return {"documents": reranked_documents}
+    print("\nReranked documents:", len(reranked_documents))
+
+    # Preserve the first-pass ranked list before CRAG and ISREL can modify it.
+    return {
+        "documents": reranked_documents,
+        "reranked_documents": reranked_documents
+    }
+
+
+# ==========================================
+# GROUND-TRUTH RETRIEVAL EVALUATION
+# ==========================================
+
+def evaluate_ground_truth_node(state: AgenticState):
+    """Evaluate initial reranked results against manually graded labels."""
+
+    print("\n========== GROUND-TRUTH EVALUATION ==========")
+
+    query_id = state.get("ground_truth_query_id")
+
+    if not query_id:
+        print("Ground-truth evaluation skipped: no query ID provided.")
+        return {"ground_truth_metrics": {"status": "skipped", "reason": "No query ID provided."}}
+
+    project_root = Path(__file__).resolve().parents[2]
+    ground_truth_path = project_root / "ground_truth.json"
+    ground_truth = load_ground_truth(ground_truth_path)
+
+    if query_id not in ground_truth:
+        raise KeyError(f"Ground-truth query ID not found: {query_id}")
+
+    expected_query = ground_truth[query_id]["query"]
+    actual_query = state["query"]
+
+    if actual_query.strip().lower() != expected_query.strip().lower():
+        print("Ground-truth evaluation skipped: query mismatch.")
+        print("Expected:", expected_query)
+        print("Actual:", actual_query)
+        return {
+            "ground_truth_metrics": {
+                "status": "skipped",
+                "reason": "Query does not match ground-truth query.",
+                "query_id": query_id
+            }
+        }
+
+    metrics = evaluate_query_against_ground_truth(
+        retrieved_documents=state.get("reranked_documents") or state["documents"],
+        query_id=query_id,
+        ground_truth=ground_truth,
+        k=5,
+        relevance_threshold=1
+    )
+
+    print("Query ID:", metrics["query_id"])
+    print("Precision@5:", round(metrics["precision_at_k"], 4))
+    print("Recall@5:", round(metrics["recall_at_k"], 4))
+    print("MRR:", round(metrics["mrr"], 4))
+    print("nDCG@5:", round(metrics["ndcg_at_k"], 4))
+
+    return {"ground_truth_metrics": metrics}
 
 
 # ==========================================
@@ -290,9 +460,9 @@ def crag_evaluation_node(state: AgenticState):
     evaluation = evaluate_retrieval_quality(
         query=state["query"],
         sub_queries=state["sub_queries"],
-        documents=state["documents"]
+        documents=state["documents"],
+        essential_sub_queries=state["essential_sub_queries"]
     )
-
     print("Decision:", evaluation.decision)
     print("Reason:", evaluation.reason)
     print("Supported:", evaluation.supported_sub_queries)
@@ -306,7 +476,6 @@ def crag_evaluation_node(state: AgenticState):
 # ==========================================
 # CRAG CONDITIONAL ROUTING
 # ==========================================
-
 
 
 def route_after_crag(state: AgenticState):
@@ -365,7 +534,6 @@ def route_after_crag(state: AgenticState):
     return "corrective_retrieval"
 
 
-
 def corrective_retrieval_node(
     state: AgenticState,
     vector_store,
@@ -396,7 +564,7 @@ def corrective_retrieval_node(
 
     reranked_results = rerank_missing_evidence(
         reranker=reranker,
-        query=state["query"],
+        missing_queries=missing_queries,
         retrieved_results=retrieved_results,
         top_k=3
     )
@@ -467,132 +635,59 @@ def insufficient_evidence_node(state: AgenticState):
 
 
 # ==========================================
-# DOCUMENT GRADING NODE - LLM BASED
+# DOCUMENT GRADING NODE - SELF-RAG ISREL
 # ==========================================
 
 def grade_documents(state: AgenticState):
+    """
+    Evaluate retrieved documents with the Self-RAG-inspired ISREL evaluator.
+
+    Relevant and partially relevant documents are retained.
+    The complete structured evaluation is stored in graph state.
+    """
+
     documents = state["documents"]
-    sub_queries = state["sub_queries"]
+    query = state["query"]
+
+    print("\n========== SELF-RAG ISREL EVALUATION ==========")
 
     if not documents:
-        print("\n========== LLM DOCUMENT GRADING ==========")
-        print("No documents available for grading.")
-        return {"documents": [], "relevance": "no"}
+        print("No documents available for relevance evaluation.")
+        return {
+            "documents": [],
+            "relevance": "no",
+            "relevance_evaluation": None
+        }
 
-    # Initialize the configured LLM.
     llm = get_llm()
 
-    # Give each document a stable ID for this grading request.
-    document_text = "\n\n".join(
-        f"DOCUMENT {index}:\n{doc.page_content}"
-        for index, doc in enumerate(documents)
+    result = evaluate_retrieved_documents(
+        query=query,
+        documents=documents,
+        llm=llm
     )
 
-    query_text = "\n".join(
-        f"{index}. {query}"
-        for index, query in enumerate(sub_queries)
-    )
-
-    prompt = f"""
-You are a document relevance evaluator for a Retrieval-Augmented Generation system.
-
-Determine whether each document contains explicit, useful evidence that answers
-at least one of the sub-queries. Evaluate meaning and evidence, not keyword overlap.
-
-SUB-QUERIES:
-{query_text}
-
-DOCUMENTS:
-{document_text}
-
-RULES:
-1. Evaluate every supplied document exactly once.
-2. A document is relevant only when its content provides useful evidence for
-   answering at least one sub-query.
-3. Shared words or a shared general topic are not sufficient evidence.
-4. Do not infer facts that are not stated in the document.
-5. matched_sub_queries must contain only valid zero-based sub-query indices.
-6. If relevant is false, matched_sub_queries must be an empty list.
-7. Return valid JSON only. Do not use Markdown fences or add commentary.
-
-Return this exact JSON structure:
-{{
-  "results": [
-    {{
-      "document_id": 0,
-      "relevant": true,
-      "matched_sub_queries": [0, 2],
-      "reason": "Brief explanation based on the document evidence."
-    }}
-  ]
-}}
-"""
-
-    response = llm.invoke(prompt)
-    response_text = response.content.strip()
-
-    # Remove optional Markdown fences if the model returns them.
-    response_text = re.sub(r"^```(?:json)?\s*", "", response_text)
-    response_text = re.sub(r"\s*```$", "", response_text)
-
-    # Parse the JSON object, allowing harmless text around it.
-    try:
-        json_start = response_text.find("{")
-        json_end = response_text.rfind("}")
-        if json_start == -1 or json_end == -1 or json_end < json_start:
-            raise ValueError("No JSON object found in the LLM response.")
-
-        grading_result = json.loads(response_text[json_start:json_end + 1])
-    except (json.JSONDecodeError, ValueError) as exc:
-        raise ValueError(
-            "Document grader returned invalid JSON. "
-            f"Raw response: {response_text}"
-        ) from exc
-
-    results = grading_result.get("results")
-    if not isinstance(results, list):
-        raise ValueError("Document grader JSON must contain a results list.")
-
-    relevant_documents = []
-    seen_document_ids = set()
-
-    print("\n========== LLM DOCUMENT GRADING ==========")
-
-    for result in results:
-        if not isinstance(result, dict):
-            continue
-
-        document_id = result.get("document_id")
-        is_relevant = result.get("relevant")
-        matched_sub_queries = result.get("matched_sub_queries", [])
-        reason = result.get("reason", "No reason provided.")
-
-        if not isinstance(document_id, int):
-            continue
-        if document_id < 0 or document_id >= len(documents):
-            continue
-        if document_id in seen_document_ids:
-            continue
-
-        seen_document_ids.add(document_id)
-
-        # Accept only explicit boolean true from the model.
-        if is_relevant is True:
-            relevant_documents.append(documents[document_id])
-
-        print("\nDocument:", document_id)
-        print("Relevant:", is_relevant is True)
-        print("Matched sub-queries:", matched_sub_queries)
-        print("Reason:", reason)
+    relevant_documents = result["relevant_documents"]
+    evaluation = result["relevance_evaluation"]
 
     relevance = "yes" if relevant_documents else "no"
 
-    print("\nRelevant documents:", len(relevant_documents))
+    print("Original documents:", len(documents))
+    print("Relevant documents:", len(relevant_documents))
     print("Relevance:", relevance)
+
+    if evaluation is not None:
+        for assessment in evaluation.assessments:
+            print(
+                f"\nDocument {assessment.document_id}: "
+                f"{assessment.relevance}"
+            )
+            print("Reason:", assessment.reason)
 
     return {
         "documents": relevant_documents,
-        "relevance": relevance
+        "relevance": relevance,
+        "relevance_evaluation": evaluation
     }
 
 
@@ -616,6 +711,83 @@ def distill_documents_node(state: AgenticState):
 
     print("Distillation completed.")
     return {"documents": distilled_docs}
+
+
+# ==========================================
+# ANSWER GENERATION NODE
+# ==========================================
+
+def generate_answer_node(state: AgenticState):
+    """Generate an answer grounded only in the distilled retrieved evidence."""
+    query = state["query"]
+    documents = state["documents"]
+
+    if not documents:
+        return {"answer": "I could not find relevant supporting information in the ReliefWeave knowledge base."}
+
+    context = "\\n\\n".join(doc.page_content for doc in documents)
+
+    prompt = f"""
+You are the ReliefWeave AI assistant.
+
+Answer the user's question using ONLY the evidence in the context below.
+Do not invent locations, organizations, eligibility rules, or procedures.
+If a requested detail is absent, clearly say it is not specified.
+
+USER QUESTION:
+{query}
+
+RETRIEVED CONTEXT:
+{context}
+
+Write a clear, concise answer and distinguish known information from missing information.
+"""
+    llm = get_llm()
+    response = llm.invoke(prompt)
+    answer = response.content if hasattr(response, "content") else str(response)
+
+    print("\\n========== ANSWER GENERATION ==========")
+    print(answer)
+    return {"answer": answer}
+
+
+# ==========================================
+# SELF-RAG ISSUP - SUPPORT EVALUATION
+# ==========================================
+
+def evaluate_support_node(state: AgenticState):
+    print("\\n========== SELF-RAG ISSUP SUPPORT EVALUATION ==========")
+
+    evaluation = evaluate_support(
+        query=state["query"],
+        answer=state["answer"],
+        documents=state["documents"],
+        llm=get_llm()
+    )
+
+    print("Support status:", evaluation.support_status)
+    print("Reason:", evaluation.reason)
+    print("Unsupported claims:", evaluation.unsupported_claims)
+    return {"support_evaluation": evaluation}
+
+
+# ==========================================
+# SELF-RAG ISUSE - USEFULNESS EVALUATION
+# ==========================================
+
+def evaluate_usefulness_node(state: AgenticState):
+    print("\\n========== SELF-RAG ISUSE USEFULNESS EVALUATION ==========")
+
+    evaluation = evaluate_usefulness(
+        query=state["query"],
+        answer=state["answer"],
+        llm=get_llm()
+    )
+
+    print("Usefulness:", evaluation.usefulness)
+    print("Reason:", evaluation.reason)
+    print("Missing information:", evaluation.missing_information)
+    return {"usefulness_evaluation": evaluation}
 
 
 # ==========================================
@@ -658,6 +830,8 @@ def build_agentic_graph(resources):
 
     workflow = StateGraph(AgenticState)
 
+    workflow.add_node("retrieval_decision", retrieval_decision_node)
+    workflow.add_node("direct_answer", direct_answer_node)
     workflow.add_node("classify", classify_query_node)
     workflow.add_node("query_router", query_router)
     workflow.add_node("decompose", decompose_query_node)
@@ -676,6 +850,7 @@ def build_agentic_graph(resources):
         "rerank",
         lambda state: rerank_documents_node(state, reranker)
     )
+    workflow.add_node("ground_truth_evaluation", evaluate_ground_truth_node)
     workflow.add_node(
         "crag_evaluate",
         crag_evaluation_node
@@ -695,16 +870,29 @@ def build_agentic_graph(resources):
     workflow.add_node("insufficient_evidence", insufficient_evidence_node)
     workflow.add_node("grade", grade_documents)
     workflow.add_node("distill", distill_documents_node)
+    workflow.add_node("generate_answer", generate_answer_node)
+    workflow.add_node("evaluate_support", evaluate_support_node)
+    workflow.add_node("evaluate_usefulness", evaluate_usefulness_node)
     workflow.add_node("citation", citation_node)
 
-    workflow.add_edge(START, "classify")
+    workflow.add_edge(START, "retrieval_decision")
+    workflow.add_conditional_edges(
+        "retrieval_decision",
+        route_after_retrieval_decision,
+        {
+            "retrieve": "classify",
+            "direct_answer": "direct_answer"
+        }
+    )
+    workflow.add_edge("direct_answer", END)
     workflow.add_edge("classify", "query_router")
     workflow.add_edge("query_router", "decompose")
     workflow.add_edge("decompose", "rewrite")
     workflow.add_edge("rewrite", "retrieve")
     workflow.add_edge("retrieve", "coverage")
     workflow.add_edge("coverage", "rerank")
-    workflow.add_edge("rerank", "crag_evaluate")
+    workflow.add_edge("rerank", "ground_truth_evaluation")
+    workflow.add_edge("ground_truth_evaluation", "crag_evaluate")
 
     workflow.add_conditional_edges(
         "crag_evaluate",
@@ -729,7 +917,10 @@ def build_agentic_graph(resources):
         }
     )
 
-    workflow.add_edge("distill", "citation")
+    workflow.add_edge("distill", "generate_answer")
+    workflow.add_edge("generate_answer", "evaluate_support")
+    workflow.add_edge("evaluate_support", "evaluate_usefulness")
+    workflow.add_edge("evaluate_usefulness", "citation")
     workflow.add_edge("citation", END)
 
     return workflow.compile()
@@ -747,13 +938,24 @@ def main():
     print("\nAgentic RAG graph created successfully.")
 
     initial_state = {
-        # "query": "Where can people get food assistance?",
-        "query": "What food assistance is available for disaster-affected families, and where can they collect it?",
+        # Use an exact benchmark query when running ground-truth evaluation.
+        "query": "Where can disaster-affected families get food assistance?",
+        "ground_truth_query_id": "Q001",
+        "ground_truth_metrics": {},
+        "benchmark_mode": False,
+        "benchmark_top_k": 3,
+        "reranked_documents": [],
+        "requires_retrieval": False,
         "query_type": "",
         "sub_queries": [],
+        "essential_sub_queries": [],
+        "supplementary_sub_queries": [],
         "documents": [],
         "coverage_report": {},
         "relevance": "",
+        "relevance_evaluation": None,
+        "support_evaluation": None,
+        "usefulness_evaluation": None,
         "answer": "",
         "citation_context": "",
         "references": {},
@@ -772,7 +974,29 @@ def main():
     print("\nQuery Type:", result["query_type"])
     print("\nRoute:", result["route"])
     print("\nSub Queries:", result["sub_queries"])
+    print("Essential Subqueries:", result["essential_sub_queries"])
+    print("Supplementary Subqueries:", result["supplementary_sub_queries"])
     print("\nRelevance:", result["relevance"])
+    print("\nGenerated Answer:", result.get("answer", ""))
+
+    print("\n========== RETRIEVAL METRICS ==========")
+    metrics = result.get("ground_truth_metrics", {})
+    if metrics and metrics.get("status") != "skipped":
+        print("Query ID:", metrics.get("query_id"))
+        print("Precision@K:", metrics.get("precision_at_k"))
+        print("Recall@K:", metrics.get("recall_at_k"))
+        print("MRR:", metrics.get("mrr"))
+        print("nDCG@K:", metrics.get("ndcg_at_k"))
+    else:
+        print("Ground-truth evaluation was skipped:", metrics.get("reason", "No metrics returned."))
+
+    support_result = result.get("support_evaluation")
+    if support_result is not None:
+        print("ISSUP:", support_result.support_status)
+
+    usefulness_result = result.get("usefulness_evaluation")
+    if usefulness_result is not None:
+        print("ISUSE:", usefulness_result.usefulness)
     print("\nEvidence Status:", result.get("evidence_status", "unknown"))
     print("Retry Count:", result.get("retry_count", 0))
     if result.get("fallback_reason"):

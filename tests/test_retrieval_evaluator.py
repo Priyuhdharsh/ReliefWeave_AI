@@ -1,36 +1,67 @@
 
 from langchain_core.documents import Document
 
-from src.retrieval.retrieval_evaluator import evaluate_retrieval_coverage
-
-
-documents = [
-    Document(
-        page_content="Food assistance programs provide essential food supplies to disaster-affected families."
-    ),
-    Document(
-        page_content="Relief organizations coordinate volunteers during emergencies."
-    ),
-    Document(
-        page_content="Families can collect food supplies from designated relief centres."
-    )
-]
-
-sub_queries = [
-    "Food assistance programs for disaster-affected families",
-    "Organizations providing emergency relief",
-    "Locations to collect food supplies",
-    "Government application process for food assistance"
-]
-
-print("Starting retrieval coverage test...")
-
-coverage_report = evaluate_retrieval_coverage(
-    sub_queries=sub_queries,
-    documents=documents
+from src.retrieval.retrieval_evaluator import (
+    evaluate_retrieval_coverage,
+    evaluate_retrieval_metrics,
 )
 
-print("\n========== TEST RESULTS ==========")
 
-for query, result in coverage_report.items():
-    print(query, ":", result["status"])
+def test_retrieval_coverage():
+
+    documents = [
+        Document(
+            page_content="Food assistance programs provide food supplies."
+        ),
+        Document(
+            page_content="Organizations coordinate emergency volunteers."
+        )
+    ]
+
+    sub_queries = [
+        "Food assistance programs",
+        "Emergency volunteers"
+    ]
+
+    report = evaluate_retrieval_coverage(
+        sub_queries,
+        documents
+    )
+
+    assert report["Food assistance programs"]["status"] == "covered"
+
+    assert report["Emergency volunteers"]["status"] == "covered"
+
+
+def test_retrieval_metrics():
+
+    doc1 = Document(
+        page_content="Food assistance",
+        metadata={"doc_id": "doc1"}
+    )
+
+    doc2 = Document(
+        page_content="Emergency volunteers",
+        metadata={"doc_id": "doc2"}
+    )
+
+    doc3 = Document(
+        page_content="Relief centres",
+        metadata={"doc_id": "doc3"}
+    )
+
+    retrieved_documents = [doc1, doc2, doc3]
+
+    relevant_documents = [doc2, doc3]
+
+    metrics = evaluate_retrieval_metrics(
+        retrieved_documents,
+        relevant_documents,
+        k=3
+    )
+
+    assert metrics["precision_at_k"] == 2 / 3
+
+    assert metrics["recall_at_k"] == 1.0
+
+    assert metrics["mrr"] == 0.5

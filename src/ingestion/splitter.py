@@ -1,5 +1,31 @@
+import hashlib
+import re
+from pathlib import Path
+from collections import defaultdict
+
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
+
+
+def _generate_chunk_id(source: str, chunk_index: int, content: str) -> str:
+    """
+    Generate a deterministic chunk ID using source, chunk position,
+    and content hash.
+    """
+
+    source_name = Path(source).stem.lower()
+
+    source_prefix = re.sub(
+        r"[^a-z0-9]+",
+        "_",
+        source_name
+    ).strip("_")
+
+    content_hash = hashlib.sha256(
+        content.encode("utf-8")
+    ).hexdigest()[:12]
+
+    return f"{source_prefix}_{chunk_index:03d}_{content_hash}"
 
 
 def split_documents(docs, chunk_size=500, chunk_overlap=100):
@@ -34,5 +60,28 @@ def split_documents(docs, chunk_size=500, chunk_overlap=100):
     )
 
     chunks = splitter.split_documents(docs)
+
+    # Maintain an independent chunk index for each source document.
+    source_counters = defaultdict(int)
+
+    for chunk in chunks:
+
+        source = chunk.metadata.get("source", "unknown_source")
+
+        chunk_index = source_counters[source]
+        source_counters[source] += 1
+
+        chunk_id = _generate_chunk_id(
+            source=source,
+            chunk_index=chunk_index,
+            content=chunk.page_content
+        )
+
+        # Preserve existing metadata and add chunk identity.
+        chunk.metadata = {
+            **chunk.metadata,
+            "chunk_id": chunk_id,
+            "chunk_index": chunk_index
+        }
 
     return chunks

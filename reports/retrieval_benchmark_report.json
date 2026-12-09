@@ -1,0 +1,174 @@
+{
+    "project": "ReliefWeave AI",
+    "dataset_version": "1.1",
+    "total_queries": 5,
+    "top_k": 5,
+    "relevance_threshold": 1,
+    "evaluation_stage": "post_rerank_pre_crag",
+    "retrieval_mode": "benchmark_forced_retrieval",
+    "aggregate_metrics": {
+        "precision_at_5": 0.6,
+        "recall_at_5": 0.8667,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9263
+    },
+    "query_results": [
+        {
+            "query_id": "Q001",
+            "query": "Where can disaster-affected families get food assistance?",
+            "evaluation_stage": "post_rerank_pre_crag",
+            "retrieved_document_count": 4,
+            "retrieved_chunk_ids": [
+                "food_assistance_txt_000_414897fd6bf1",
+                "food_assistance_txt_001_81071e2f056a",
+                "shelter_assistance_txt_000_13b83f89dc6a",
+                "volunteer_support_txt_000_ad9e7c17f64b"
+            ],
+            "duplicate_count": 0,
+            "missing_relevant_chunks": [],
+            "metrics": {
+                "precision_at_5": 0.6,
+                "recall_at_5": 1.0,
+                "mrr": 1.0,
+                "ndcg_at_5": 0.9871
+            },
+            "agentic_rag": {
+                "requires_retrieval": true,
+                "evidence_status": "sufficient",
+                "retry_count": 0,
+                "relevance": "yes",
+                "answer": "Disaster-affected families can get food assistance by approaching designated relief centres. The specific locations of these centres are not specified in the provided information.",
+                "references": {
+                    "1": "C:\\Users\\radha\\Desktop\\GEN AI LEARNING-PROJECTS\\ReliefWeave_AI\\data\\documents\\Food_assistance.txt.txt"
+                }
+            }
+        },
+        {
+            "query_id": "Q002",
+            "query": "Where can disaster-affected families get emergency shelter assistance?",
+            "evaluation_stage": "post_rerank_pre_crag",
+            "retrieved_document_count": 5,
+            "retrieved_chunk_ids": [
+                "shelter_assistance_txt_000_13b83f89dc6a",
+                "food_assistance_txt_001_81071e2f056a",
+                "food_assistance_txt_000_414897fd6bf1",
+                "volunteer_support_txt_000_ad9e7c17f64b",
+                "water_assistance_txt_001_d68efea39b26"
+            ],
+            "duplicate_count": 0,
+            "missing_relevant_chunks": [
+                "shelter_assistance_txt_001_8e2c57d99f75"
+            ],
+            "metrics": {
+                "precision_at_5": 0.4,
+                "recall_at_5": 0.6667,
+                "mrr": 1.0,
+                "ndcg_at_5": 0.8305
+            },
+            "agentic_rag": {
+                "requires_retrieval": true,
+                "evidence_status": "sufficient",
+                "retry_count": 0,
+                "relevance": "yes",
+                "answer": "Disaster-affected families can get emergency shelter assistance by contacting designated relief centres to request temporary shelter support. The specific locations or names of these relief centres are not specified.",
+                "references": {
+                    "1": "C:\\Users\\radha\\Desktop\\GEN AI LEARNING-PROJECTS\\ReliefWeave_AI\\data\\documents\\shelter_assistance.txt.txt"
+                }
+            }
+        },
+        {
+            "query_id": "Q003",
+            "query": "Where can disaster-affected people get medical assistance?",
+            "evaluation_stage": "post_rerank_pre_crag",
+            "retrieved_document_count": 5,
+            "retrieved_chunk_ids": [
+                "medical_assistance_000_01061e6c36a8",
+                "food_assistance_txt_001_81071e2f056a",
+                "food_assistance_txt_000_414897fd6bf1",
+                "volunteer_support_txt_000_ad9e7c17f64b",
+                "water_assistance_txt_000_cc5b8857644e"
+            ],
+            "duplicate_count": 0,
+            "missing_relevant_chunks": [
+                "medical_assistance_001_6c65ffebeb55"
+            ],
+            "metrics": {
+                "precision_at_5": 0.4,
+                "recall_at_5": 0.6667,
+                "mrr": 1.0,
+                "ndcg_at_5": 0.8305
+            },
+            "agentic_rag": {
+                "requires_retrieval": true,
+                "evidence_status": "sufficient",
+                "retry_count": 0,
+                "relevance": "yes",
+                "answer": "Disaster-affected people can get medical assistance from emergency medical teams that coordinate healthcare support and from temporary medical camps providing basic healthcare services. Specific locations or facilities for medical assistance are not specified.",
+                "references": {
+                    "1": "C:\\Users\\radha\\Desktop\\GEN AI LEARNING-PROJECTS\\ReliefWeave_AI\\data\\documents\\medical_assistance.txt"
+                }
+            }
+        },
+        {
+            "query_id": "Q004",
+            "query": "Where can disaster-affected families get clean drinking water?",
+            "evaluation_stage": "post_rerank_pre_crag",
+            "retrieved_document_count": 4,
+            "retrieved_chunk_ids": [
+                "water_assistance_txt_000_cc5b8857644e",
+                "water_assistance_txt_001_d68efea39b26",
+                "food_assistance_txt_000_414897fd6bf1",
+                "volunteer_support_txt_000_ad9e7c17f64b"
+            ],
+            "duplicate_count": 0,
+            "missing_relevant_chunks": [],
+            "metrics": {
+                "precision_at_5": 0.6,
+                "recall_at_5": 1.0,
+                "mrr": 1.0,
+                "ndcg_at_5": 0.9832
+            },
+            "agentic_rag": {
+                "requires_retrieval": true,
+                "evidence_status": "sufficient",
+                "retry_count": 0,
+                "relevance": "yes",
+                "answer": "Disaster-affected families can get clean drinking water through drinking water distribution arranged by relief organizations in disaster-affected areas. Specific locations or distribution points are not specified in the provided information.",
+                "references": {
+                    "1": "C:\\Users\\radha\\Desktop\\GEN AI LEARNING-PROJECTS\\ReliefWeave_AI\\data\\documents\\water_assistance.txt.txt"
+                }
+            }
+        },
+        {
+            "query_id": "Q005",
+            "query": "What do volunteers do during disaster relief operations?",
+            "evaluation_stage": "post_rerank_pre_crag",
+            "retrieved_document_count": 5,
+            "retrieved_chunk_ids": [
+                "volunteer_support_txt_000_ad9e7c17f64b",
+                "volunteer_support_txt_001_eaef56c387a2",
+                "water_assistance_txt_001_d68efea39b26",
+                "food_assistance_txt_000_414897fd6bf1",
+                "water_assistance_txt_000_cc5b8857644e"
+            ],
+            "duplicate_count": 0,
+            "missing_relevant_chunks": [],
+            "metrics": {
+                "precision_at_5": 1.0,
+                "recall_at_5": 1.0,
+                "mrr": 1.0,
+                "ndcg_at_5": 1.0
+            },
+            "agentic_rag": {
+                "requires_retrieval": true,
+                "evidence_status": "sufficient",
+                "retry_count": 0,
+                "relevance": "yes",
+                "answer": "During disaster relief operations, volunteers support affected communities by distributing food, water, medical supplies, and other essential resources. They also help identify families who require immediate assistance and communicate their needs to relief coordinators. Any additional volunteer roles are not specified.",
+                "references": {
+                    "1": "C:\\Users\\radha\\Desktop\\GEN AI LEARNING-PROJECTS\\ReliefWeave_AI\\data\\documents\\volunteer_support.txt.txt"
+                }
+            }
+        }
+    ]
+}

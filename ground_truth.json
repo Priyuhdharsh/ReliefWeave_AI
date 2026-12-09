@@ -1,0 +1,292 @@
+{
+  "project": "ReliefWeave AI",
+  "dataset_version": "1.1",
+  "description": "Content-based relevance judgments for 5 queries against all 10 inspected chunks. Cross-topic evidence is labeled when it contributes to the query.",
+  "grading_scale": {
+    "0": "Not relevant",
+    "1": "Partially relevant",
+    "2": "Relevant"
+  },
+  "queries": [
+    {
+      "query_id": "Q001",
+      "query": "Where can disaster-affected families get food assistance?",
+      "assessments": [
+        {
+          "chunk_id": "food_assistance_txt_000_414897fd6bf1",
+          "relevance_score": 2,
+          "reason": "Names emergency food distribution centres and designated relief centres."
+        },
+        {
+          "chunk_id": "food_assistance_txt_001_81071e2f056a",
+          "relevance_score": 2,
+          "reason": "Explicitly directs affected families to designated relief centres."
+        },
+        {
+          "chunk_id": "medical_assistance_000_01061e6c36a8",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "medical_assistance_001_6c65ffebeb55",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_000_13b83f89dc6a",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_001_8e2c57d99f75",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_000_ad9e7c17f64b",
+          "relevance_score": 1,
+          "reason": "Mentions volunteers distributing food, but does not identify where families can obtain it."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_001_eaef56c387a2",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "water_assistance_txt_000_cc5b8857644e",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "water_assistance_txt_001_d68efea39b26",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        }
+      ]
+    },
+    {
+      "query_id": "Q002",
+      "query": "Where can disaster-affected families get emergency shelter assistance?",
+      "assessments": [
+        {
+          "chunk_id": "food_assistance_txt_000_414897fd6bf1",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "food_assistance_txt_001_81071e2f056a",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "medical_assistance_000_01061e6c36a8",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "medical_assistance_001_6c65ffebeb55",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_000_13b83f89dc6a",
+          "relevance_score": 2,
+          "reason": "Describes temporary shelters and designated relief centres for requesting shelter support."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_001_8e2c57d99f75",
+          "relevance_score": 1,
+          "reason": "Identifies groups needing additional assistance, but gives no shelter access location."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_000_ad9e7c17f64b",
+          "relevance_score": 1,
+          "reason": "Mentions volunteer support for temporary shelter activities, but not where families can get shelter."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_001_eaef56c387a2",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "water_assistance_txt_000_cc5b8857644e",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "water_assistance_txt_001_d68efea39b26",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        }
+      ]
+    },
+    {
+      "query_id": "Q003",
+      "query": "Where can disaster-affected people get medical assistance?",
+      "assessments": [
+        {
+          "chunk_id": "food_assistance_txt_000_414897fd6bf1",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "food_assistance_txt_001_81071e2f056a",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "medical_assistance_000_01061e6c36a8",
+          "relevance_score": 2,
+          "reason": "Describes emergency medical teams and temporary medical camps providing healthcare."
+        },
+        {
+          "chunk_id": "medical_assistance_001_6c65ffebeb55",
+          "relevance_score": 1,
+          "reason": "Identifies priority groups for medical support, but not where to obtain it."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_000_13b83f89dc6a",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_001_8e2c57d99f75",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_000_ad9e7c17f64b",
+          "relevance_score": 1,
+          "reason": "Mentions distribution of medical supplies, but does not describe healthcare access points."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_001_eaef56c387a2",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "water_assistance_txt_000_cc5b8857644e",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "water_assistance_txt_001_d68efea39b26",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        }
+      ]
+    },
+    {
+      "query_id": "Q004",
+      "query": "Where can disaster-affected families get clean drinking water?",
+      "assessments": [
+        {
+          "chunk_id": "food_assistance_txt_000_414897fd6bf1",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "food_assistance_txt_001_81071e2f056a",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "medical_assistance_000_01061e6c36a8",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "medical_assistance_001_6c65ffebeb55",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_000_13b83f89dc6a",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_001_8e2c57d99f75",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_000_ad9e7c17f64b",
+          "relevance_score": 1,
+          "reason": "Mentions volunteers distributing water, but does not identify water collection locations."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_001_eaef56c387a2",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "water_assistance_txt_000_cc5b8857644e",
+          "relevance_score": 2,
+          "reason": "Identifies water distribution centres and drinking-water distribution for affected communities."
+        },
+        {
+          "chunk_id": "water_assistance_txt_001_d68efea39b26",
+          "relevance_score": 1,
+          "reason": "Describes water-supply coordination and sanitation, but not a specific place to collect water."
+        }
+      ]
+    },
+    {
+      "query_id": "Q005",
+      "query": "What do volunteers do during disaster relief operations?",
+      "assessments": [
+        {
+          "chunk_id": "food_assistance_txt_000_414897fd6bf1",
+          "relevance_score": 1,
+          "reason": "Describes volunteers coordinating food distribution, one specific volunteer activity."
+        },
+        {
+          "chunk_id": "food_assistance_txt_001_81071e2f056a",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "medical_assistance_000_01061e6c36a8",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "medical_assistance_001_6c65ffebeb55",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_000_13b83f89dc6a",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "shelter_assistance_txt_001_8e2c57d99f75",
+          "relevance_score": 0,
+          "reason": "The chunk does not provide information that answers or meaningfully supports this query."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_000_ad9e7c17f64b",
+          "relevance_score": 2,
+          "reason": "Clearly describes volunteer roles: distributing supplies, identifying families' needs and supporting shelters."
+        },
+        {
+          "chunk_id": "volunteer_support_txt_001_eaef56c387a2",
+          "relevance_score": 2,
+          "reason": "Explains volunteer coordination to deliver resources efficiently."
+        },
+        {
+          "chunk_id": "water_assistance_txt_000_cc5b8857644e",
+          "relevance_score": 1,
+          "reason": "Describes volunteers coordinating water supply and identifying shortage areas."
+        },
+        {
+          "chunk_id": "water_assistance_txt_001_d68efea39b26",
+          "relevance_score": 1,
+          "reason": "Also describes volunteer coordination of water supply and shortage identification."
+        }
+      ]
+    }
+  ]
+}
