@@ -15,6 +15,7 @@ from src.retrieval.self_rag import (
 )
 from src.evaluation.support_evaluator import evaluate_support
 from src.evaluation.usefulness_evaluator import evaluate_usefulness
+from src.evaluation.confidence_evaluator import evaluate_confidence
 
 from src.schemas.self_rag_schema import RelevanceEvaluation
 
@@ -74,6 +75,7 @@ class AgenticState(TypedDict):
     relevance_evaluation: RelevanceEvaluation | None
     support_evaluation: object | None
     usefulness_evaluation: object | None
+    confidence_evaluation: dict | None
     answer: str
     citation_context: str
     references: dict
@@ -791,6 +793,28 @@ def evaluate_usefulness_node(state: AgenticState):
 
 
 # ==========================================
+# CONFIDENCE EVALUATION NODE
+# ==========================================
+
+def confidence_evaluation_node(state: AgenticState):
+    print("\\n========== CONFIDENCE EVALUATION ==========")
+
+    evaluation = evaluate_confidence(
+        relevance_evaluation=state.get("relevance_evaluation"),
+        crag_evaluation=state.get("crag_evaluation"),
+        support_evaluation=state.get("support_evaluation"),
+        usefulness_evaluation=state.get("usefulness_evaluation")
+    )
+
+    print("Confidence:", evaluation["confidence"])
+    print("Decision:", evaluation["decision"])
+    for reason in evaluation["reasons"]:
+        print("Reason:", reason)
+
+    return {"confidence_evaluation": evaluation}
+
+
+# ==========================================
 # CITATION NODE
 # ==========================================
 
@@ -873,6 +897,7 @@ def build_agentic_graph(resources):
     workflow.add_node("generate_answer", generate_answer_node)
     workflow.add_node("evaluate_support", evaluate_support_node)
     workflow.add_node("evaluate_usefulness", evaluate_usefulness_node)
+    workflow.add_node("confidence_evaluate", confidence_evaluation_node)
     workflow.add_node("citation", citation_node)
 
     workflow.add_edge(START, "retrieval_decision")
@@ -920,7 +945,8 @@ def build_agentic_graph(resources):
     workflow.add_edge("distill", "generate_answer")
     workflow.add_edge("generate_answer", "evaluate_support")
     workflow.add_edge("evaluate_support", "evaluate_usefulness")
-    workflow.add_edge("evaluate_usefulness", "citation")
+    workflow.add_edge("evaluate_usefulness", "confidence_evaluate")
+    workflow.add_edge("confidence_evaluate", "citation")
     workflow.add_edge("citation", END)
 
     return workflow.compile()
@@ -956,6 +982,7 @@ def main():
         "relevance_evaluation": None,
         "support_evaluation": None,
         "usefulness_evaluation": None,
+        "confidence_evaluation": None,
         "answer": "",
         "citation_context": "",
         "references": {},
@@ -997,6 +1024,13 @@ def main():
     usefulness_result = result.get("usefulness_evaluation")
     if usefulness_result is not None:
         print("ISUSE:", usefulness_result.usefulness)
+
+    confidence_result = result.get("confidence_evaluation")
+    if confidence_result is not None:
+        print("\nConfidence:", confidence_result["confidence"])
+        print("Confidence Decision:", confidence_result["decision"])
+        print("Confidence Reasons:", confidence_result["reasons"])
+
     print("\nEvidence Status:", result.get("evidence_status", "unknown"))
     print("Retry Count:", result.get("retry_count", 0))
     if result.get("fallback_reason"):

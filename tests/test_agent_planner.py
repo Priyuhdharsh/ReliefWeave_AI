@@ -1,15 +1,19 @@
-from src.agents.agent_planner import plan_tasks
+
 import pytest
 
+from src.agents.agent_planner import plan_tasks
+
+
 def test_plan_tasks():
-    goal = "Find food centers in the area"
+    goal = "Find food centers in T. Nagar, Chennai"
+
     tasks = plan_tasks(goal)
 
-    assert len(tasks) > 0
     assert isinstance(tasks, list)
+    assert len(tasks) > 0
+    assert all(isinstance(task, str) for task in tasks)
     assert all(task.strip() for task in tasks)
-    
-  
+
 
 def test_plan_tasks_empty_goal():
     goal = ""

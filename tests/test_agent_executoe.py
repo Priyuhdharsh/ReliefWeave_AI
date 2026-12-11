@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.agents import agent_executor
-from src.schemas.agent_schema import TaskResult
+from src.schemas.agent_schema import TaskDefinition, TaskResult
 
 
 # Test 1: Successful task execution
@@ -89,12 +89,30 @@ def test_execute_task_no_documents(monkeypatch):
     )
 
 
-# Test 4: Multiple tasks execute successfully
+# Test 4: Multiple structured tasks execute successfully
 def test_execute_tasks_success(monkeypatch):
 
     tasks = [
-        "Find food centers",
-        "Identify available services"
+        TaskDefinition(
+            task_id="T001",
+            requirement_id="R001",
+            description="Find food centers",
+            priority="high",
+            dependencies=[],
+            acceptance_criteria=[
+                "Identify available food centers"
+            ]
+        ),
+        TaskDefinition(
+            task_id="T002",
+            requirement_id="R001",
+            description="Identify available services",
+            priority="medium",
+            dependencies=["T001"],
+            acceptance_criteria=[
+                "Identify services offered"
+            ]
+        )
     ]
 
     resources = {"chunks": []}
@@ -105,7 +123,7 @@ def test_execute_tasks_success(monkeypatch):
     monkeypatch.setattr(
         agent_executor,
         "plan_tasks",
-        lambda goal: tasks
+        lambda goal, structured=False: tasks
     )
 
     monkeypatch.setattr(
@@ -114,7 +132,12 @@ def test_execute_tasks_success(monkeypatch):
         lambda: initialize_calls.append(True) or resources
     )
 
-    def fake_execute_task(task, resources, previous_results):
+    def fake_execute_task(
+        task,
+        resources,
+        previous_results,
+        acceptance_criteria=None
+    ):
 
         executed_tasks.append(task)
 
@@ -142,15 +165,17 @@ def test_execute_tasks_success(monkeypatch):
         for result in results
     )
 
-    assert results[0].task_id == 1
     assert results[0].task == "Find food centers"
     assert results[0].status == "completed"
 
-    assert results[1].task_id == 2
     assert results[1].task == "Identify available services"
     assert results[1].status == "completed"
 
-    assert executed_tasks == tasks
+    assert executed_tasks == [
+        "Find food centers",
+        "Identify available services"
+    ]
+
     assert len(initialize_calls) == 1
 
 
@@ -160,3 +185,108 @@ def test_execute_tasks_empty_goal():
     with pytest.raises(ValueError, match="Goal cannot be empty"):
 
         agent_executor.execute_tasks("")
+
+
+# Test 6: Tasks should execute in dependency order
+def test_order_tasks_by_dependencies():
+
+    task_2 = TaskDefinition(
+        task_id="T002",
+        requirement_id="R001",
+        description="Find hospitals",
+        priority="high",
+        dependencies=["T001"],
+        acceptance_criteria=["Identify hospitals"]
+    )
+
+    task_1 = TaskDefinition(
+        task_id="T001",
+        requirement_id="R001",
+        description="Identify affected locations",
+        priority="high",
+        dependencies=[],
+        acceptance_criteria=["Identify affected locations"]
+    )
+
+    ordered_tasks = agent_executor.order_tasks_by_dependencies(
+        [task_2, task_1]
+    )
+
+    assert [
+        task.task_id for task in ordered_tasks
+    ] == ["T001", "T002"]
+
+
+# Test 7: Dependent tasks should be blocked when prerequisite fails
+def test_execute_tasks_blocks_dependent_tasks(monkeypatch):
+
+    tasks = [
+        TaskDefinition(
+            task_id="T001",
+            requirement_id="R001",
+            description="Find food centers",
+            priority="high",
+            dependencies=[],
+            acceptance_criteria=["Identify food centers"]
+        ),
+        TaskDefinition(
+            task_id="T002",
+            requirement_id="R001",
+            description="Identify services at food centers",
+            priority="medium",
+            dependencies=["T001"],
+            acceptance_criteria=["Identify available services"]
+        )
+    ]
+
+    monkeypatch.setattr(
+        agent_executor,
+        "plan_tasks",
+        lambda goal, structured=False: tasks
+    )
+
+    monkeypatch.setattr(
+        agent_executor,
+        "initialize_resources",
+        lambda: {"chunks": []}
+    )
+
+    executed_tasks = []
+
+    def fake_execute_task(
+        task,
+        resources,
+        previous_results,
+        acceptance_criteria=None
+    ):
+
+        executed_tasks.append(task)
+
+        return {
+            "status": "completed",
+            "evidence_status": "not_found",
+            "retrieved_documents": 0,
+            "result": "No supporting evidence found."
+        }
+
+    monkeypatch.setattr(
+        agent_executor,
+        "execute_task",
+        fake_execute_task
+    )
+
+    results = agent_executor.execute_tasks(
+        "Find food assistance"
+    )
+
+    assert len(results) == 2
+
+    # First task executes but has insufficient evidence.
+    assert results[0].status == "completed"
+    assert results[0].evidence_status == "not_found"
+
+    # Second task must not execute.
+    assert results[1].status == "failed"
+    assert "BLOCKED" in results[1].result
+
+    assert executed_tasks == ["Find food centers"]
