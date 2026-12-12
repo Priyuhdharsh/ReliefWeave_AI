@@ -11,19 +11,29 @@ def anyio_backend():
 
 
 @pytest.mark.anyio
-async def test_get_available_shelters():
+async def test_mcp_server_exposes_knowledge_search_tool():
+
     async with Client(mcp, raise_exceptions=True) as client:
-        result = await client.call_tool(
-            "get_available_shelters",
-            {"location": "Chennai"}
-        )
+        result = await client.list_tools()
 
-    assert result.is_error is False
-    assert result.structured_content is not None
+    tool_names = {
+        tool.name
+        for tool in result.tools
+    }
 
-    assert result.structured_content["location"] == "Chennai"
-    assert result.structured_content["shelters"] == [
-        "Shelter A",
-        "Shelter B"
-    ]
-    assert result.structured_content["count"] == 2
+    assert "search_emergency_knowledge" in tool_names
+
+
+@pytest.mark.anyio
+async def test_mcp_server_exposes_expected_resources():
+
+    async with Client(mcp, raise_exceptions=True) as client:
+        result = await client.list_resources()
+
+    resource_uris = {
+        str(resource.uri)
+        for resource in result.resources
+    }
+
+    assert "reliefweave://knowledge/catalog" in resource_uris
+    assert "reliefweave://knowledge/search-guide" in resource_uris

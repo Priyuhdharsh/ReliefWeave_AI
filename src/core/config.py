@@ -1,7 +1,11 @@
+
 from pathlib import Path
+from typing import Literal
+
 import yaml
 from pydantic import BaseModel, Field
-from typing import Literal
+
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 CONFIG_PATH = PROJECT_ROOT / "config" / "config.yaml"
@@ -40,13 +44,22 @@ class LLMConfig(BaseModel):
     openai: ProviderModelConfig
 
 
+class MCPConfig(BaseModel):
+    server_name: str = "ReliefWeave-MCP"
+    transport: Literal["stdio", "streamable-http"] = "stdio"
+    default_top_k: int = Field(default=5, ge=1, le=10)
+    max_top_k: int = Field(default=10, ge=1, le=10)
+
+
 class AppConfig(BaseModel):
     embedding: EmbeddingConfig
     llm: LLMConfig
     hybrid: HybridConfig
     crag: CRAGConfig
+    mcp: MCPConfig
 
-def load_config():
+
+def load_config() -> AppConfig:
     if not CONFIG_PATH.exists():
         raise FileNotFoundError(
             f"Configuration file not found: {CONFIG_PATH}"
