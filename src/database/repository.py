@@ -36,3 +36,27 @@ def update_available_beds(
     except Exception:
         db.rollback()
         raise
+
+
+def create_hospital(
+    db: Session,
+    hospital_name: str,
+    total_beds: int,
+    available_beds: int
+):
+    hospital = Hospital(
+        hospital_name=hospital_name,
+        total_beds=total_beds,
+        available_beds=available_beds
+    )
+
+    try:
+        db.add(hospital)
+        db.commit()
+        db.refresh(hospital)
+
+        return hospital
+
+    except Exception:
+        db.rollback()
+        raise
