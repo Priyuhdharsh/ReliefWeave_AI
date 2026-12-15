@@ -15,6 +15,10 @@ def get_hospital(
     )
 
 
+def get_all_hospitals(db: Session):
+    return db.query(Hospital).all()
+
+
 def update_available_beds(
     db: Session,
     hospital_id: int,
