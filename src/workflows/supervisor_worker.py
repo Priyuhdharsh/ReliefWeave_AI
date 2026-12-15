@@ -20,6 +20,7 @@ Run:
 
 from __future__ import annotations
 
+import asyncio
 import operator
 from typing import Annotated, TypedDict
 
@@ -33,6 +34,7 @@ from src.agents.agent_executor import (
 )
 from src.agents.agent_planner import plan_tasks
 from src.models.llm import get_llm
+from src.mcp.client import ReliefWeaveMCPClient
 
 
 MAX_WORKER_RETRIES = 2  # Two retries = three total attempts.
@@ -317,6 +319,52 @@ def route_to_research_agents(state: SupervisorState):
 # DAY 10 - RESEARCH AGENT
 # ==========================================================
 
+async def _search_knowledge_with_mcp(task: str, top_k: int = 5) -> list[dict]:
+    """Call the ReliefWeave MCP knowledge-search tool and return structured evidence."""
+
+    async with ReliefWeaveMCPClient() as client:
+        response = await client.search_knowledge(
+            query=task,
+            top_k=top_k,
+        )
+
+    if response.is_error:
+        raise RuntimeError("MCP knowledge search returned an error.")
+
+    payload = response.structured_content
+    if not isinstance(payload, dict):
+        raise ValueError("MCP response did not contain structured evidence.")
+
+    results = payload.get("results", [])
+    if not isinstance(results, list):
+        raise ValueError("MCP response 'results' must be a list.")
+
+    evidence = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        content = item.get("content")
+        source = item.get("source", "Unknown source")
+        if isinstance(content, str) and content.strip():
+            evidence.append({
+                "content": content,
+                "source": source,
+                "score": item.get("score"),
+            })
+
+    return evidence
+
+
+def retrieve_mcp_evidence(task: str, top_k: int = 5) -> list[dict]:
+    """
+    Synchronous bridge for the existing synchronous LangGraph worker node.
+
+    The MCP client itself is asynchronous; asyncio.run manages its event loop
+    for this synchronous Research Agent invocation.
+    """
+    return asyncio.run(_search_knowledge_with_mcp(task, top_k))
+
+
 def make_research_agent(resources: dict):
     """Create the Research Agent that retrieves and executes delegated tasks."""
 
@@ -331,6 +379,15 @@ def make_research_agent(resources: dict):
 
         for attempt in range(1, MAX_WORKER_RETRIES + 2):
             try:
+                # Research Agent obtains evidence through the MCP client.
+                # An empty list is passed deliberately when MCP finds no evidence;
+                # execute_task must not silently run a second internal retrieval.
+                external_evidence = retrieve_mcp_evidence(
+                    task=task["description"],
+                    top_k=5,
+                )
+                print("MCP evidence items:", len(external_evidence))
+
                 result = execute_task(
                     task=task["description"],
                     resources=resources,
@@ -338,6 +395,7 @@ def make_research_agent(resources: dict):
                     acceptance_criteria=task.get(
                         "acceptance_criteria", []
                     ),
+                    external_evidence=external_evidence,
                 )
 
                 task_result_text = result.get(
@@ -354,6 +412,19 @@ def make_research_agent(resources: dict):
                     evidence_status=task_evidence_status,
                 )
 
+                evidence_context = "\\n\\n".join(
+                    (
+                        f"Evidence {index}\\n"
+                        f"Source: {item.get('source', 'Unknown source')}\\n"
+                        f"Score: {item.get('score', 'Not available')}\\n"
+                        f"Content: {item.get('content', '')}"
+                    )
+                    for index, item in enumerate(external_evidence, start=1)
+                    if isinstance(item, dict)
+                    and isinstance(item.get("content"), str)
+                    and item["content"].strip()
+                )
+
                 research_result = {
                     "task_id": task["task_id"],
                     "task": task["description"],
@@ -367,6 +438,7 @@ def make_research_agent(resources: dict):
                     ),
                     "attempts": attempt,
                     "result": task_result_text,
+                    "evidence_context": evidence_context,
                 }
 
                 print("Status:", research_result["status"])
@@ -443,6 +515,7 @@ def analysis_agent_node(state: SupervisorState) -> dict:
             f"Evidence: {item['evidence_status']}\n"
             f"Acceptance: {item.get('acceptance_status', 'not_assessed')}\n"
             f"Research result: {item['result']}"
+            f"\\nEvidence context: {item.get('evidence_context', 'No evidence context retained.')}"
         )
         for item in all_results
     )
@@ -494,56 +567,50 @@ Produce the consolidated analysis:
 # ==========================================================
 
 def make_validation_agent(resources: dict):
-    """Create a Validation Agent that checks analysis against retrieved evidence."""
+    """
+    Validate the consolidated analysis against the exact MCP evidence
+    retained by the Research Agents. No second internal retrieval is run.
+    """
 
     def validation_agent_node(state: SupervisorState) -> dict:
         print("\\n========== VALIDATION AGENT ==========")
 
-        try:
-            documents = retrieve_task_context(
-                task=state["goal"],
-                resources=resources,
-                top_k=5,
-            )
-
-            if not documents:
-                return {
-                    "validation_status": "not_found",
-                    "validation_reason": (
-                        "No supporting documents were retrieved to validate "
-                        "the consolidated analysis."
-                    ),
-                }
-
-            context_parts = []
-            for index, document in enumerate(documents, start=1):
-                source = document.metadata.get("source", "Unknown source")
-                context_parts.append(
-                    f"Document {index}\\n"
-                    f"Source: {source}\\n"
-                    f"Content:\\n{document.page_content}"
+        evidence_sections = []
+        for item in state.get("research_results", []):
+            evidence_context = item.get("evidence_context", "")
+            if evidence_context and evidence_context.strip():
+                evidence_sections.append(
+                    f"Task ID: {item.get('task_id', 'Unknown')}\\n"
+                    f"Task: {item.get('task', 'Unknown')}\\n"
+                    f"{evidence_context}"
                 )
 
-            retrieved_context = "\\n\\n".join(context_parts)
+        retrieved_context = "\\n\\n".join(evidence_sections)
 
-            validation_status = evaluate_evidence_status(
-                task=state["goal"],
-                retrieved_context=retrieved_context,
-                answer=state["analysis"],
-                llm=get_llm(),
-            )
-            reason = (
-                "The consolidated analysis was checked against retrieved "
-                "knowledge-base evidence."
-            )
-
-        except Exception as error:
+        if not retrieved_context.strip():
             validation_status = "not_found"
-            reason = f"Validation could not be completed: {error}"
+            reason = (
+                "No MCP evidence was retained from the Research Agents. "
+                "The consolidated analysis cannot be validated."
+            )
+        else:
+            try:
+                validation_status = evaluate_evidence_status(
+                    task=state["goal"],
+                    retrieved_context=retrieved_context,
+                    answer=state.get("analysis", ""),
+                    llm=get_llm(),
+                )
+                reason = (
+                    "The consolidated analysis was evaluated against the "
+                    "MCP evidence retained from the Research Agents."
+                )
+            except Exception as error:
+                validation_status = "not_found"
+                reason = f"Validation could not be completed: {error}"
 
         print("Validation status:", validation_status)
         print("Reason:", reason)
-
         return {
             "validation_status": validation_status,
             "validation_reason": reason,
