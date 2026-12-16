@@ -1,0 +1,345 @@
+"""Batch 7: FastAPI integration tests with JWT authentication and RBAC.
+
+All tests use an isolated in-memory SQLite database. No project database data
+is created, changed, or deleted by this test module.
+"""
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from src.api.main import app
+from src.database.database import Base, get_db
+from src.database import models  # noqa: F401 - register operational tables
+from src.auth.models import User  # noqa: F401 - register users table
+from src.auth.service import create_user
+from src.auth.security import create_access_token
+
+
+# ---------------------------------------------------------
+# ISOLATED TEST DATABASE
+# ---------------------------------------------------------
+engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+TestingSessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=engine,
+)
+
+Base.metadata.create_all(bind=engine)
+
+
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+app.dependency_overrides[get_db] = override_get_db
+client = TestClient(app)
+
+
+def create_test_users_and_tokens():
+    """Create test-only users and obtain JWTs through the real login API."""
+    db = TestingSessionLocal()
+    try:
+        test_users = [
+            ("test_coordinator", "CoordinatorTest@123", "Coordinator"),
+            ("test_hospital", "HospitalTest@123", "Hospital"),
+            ("test_stakeholder", "StakeholderTest@123", "Stakeholder"),
+        ]
+        for username, password, role in test_users:
+            create_user(db, username, password, role)
+    finally:
+        db.close()
+
+    tokens = {}
+    for username, password, role in test_users:
+        response = client.post(
+            "/auth/login",
+            json={"username": username, "password": password},
+        )
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["token_type"].lower() == "bearer"
+        assert result["role"] == role
+        tokens[role] = result["access_token"]
+
+    print("Authentication and JWT login: PASSED")
+    return tokens
+
+
+def auth_headers(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def run_tests():
+    try:
+        tokens = create_test_users_and_tokens()
+        coordinator_headers = auth_headers(tokens["Coordinator"])
+        hospital_headers = auth_headers(tokens["Hospital"])
+        stakeholder_headers = auth_headers(tokens["Stakeholder"])
+
+        # Health check remains public (no Authorization header).
+        response = client.get("/health")
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "healthy"
+        print("Public health endpoint: PASSED")
+
+        # Authenticated identity endpoint.
+        response = client.get("/auth/me", headers=coordinator_headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["username"] == "test_coordinator"
+        assert response.json()["role"] == "Coordinator"
+        print("Authenticated current-user endpoint: PASSED")
+
+        # Requests without a token must be rejected by protected endpoints.
+        response = client.get("/hospitals")
+        assert response.status_code == 401, response.text
+        print("Unauthenticated protected endpoint rejection: PASSED")
+
+        # Invalid JWT must be rejected.
+        response = client.get(
+            "/auth/me",
+            headers=auth_headers("this.is.not-a-valid-jwt"),
+        )
+        assert response.status_code == 401, response.text
+        print("Invalid JWT rejection: PASSED")
+
+        # Expired JWT must be rejected. Generate a token that expired one minute ago.
+        expired_token = create_access_token(
+            subject="test_coordinator",
+            role="Coordinator",
+            expires_minutes=-1,
+        )
+        response = client.get(
+            "/auth/me",
+            headers=auth_headers(expired_token),
+        )
+        assert response.status_code == 401, response.text
+        print("Expired JWT rejection: PASSED")
+
+        # Hospital API: create, list, get, update, capacity update, summary, delete.
+        response = client.post(
+            "/hospital",
+            headers=coordinator_headers,
+            json={
+                "hospital_name": "API Test Hospital",
+                "total_beds": 100,
+                "available_beds": 80,
+            },
+        )
+        assert response.status_code == 201, response.text
+        hospital_id = response.json()["hospital_id"]
+
+        assert client.get("/hospitals", headers=coordinator_headers).status_code == 200
+        assert client.get(
+            f"/hospital/{hospital_id}", headers=coordinator_headers
+        ).status_code == 200
+
+        response = client.patch(
+            f"/hospital/{hospital_id}",
+            headers=coordinator_headers,
+            json={"status": "BUSY"},
+        )
+        assert response.status_code == 200, response.text
+
+        response = client.patch(
+            "/hospital/capacity",
+            headers=coordinator_headers,
+            json={"hospital_id": hospital_id, "available_beds": 70},
+        )
+        assert response.status_code == 200, response.text
+        assert client.get(
+            "/hospitals/summary", headers=coordinator_headers
+        ).status_code == 200
+
+        response = client.delete(
+            f"/hospital/{hospital_id}", headers=coordinator_headers
+        )
+        assert response.status_code == 200, response.text
+        print("Hospital API CRUD: PASSED")
+
+        # Incident API.
+        response = client.post(
+            "/incidents",
+            headers=coordinator_headers,
+            json={
+                "title": "Heavy rainfall",
+                "description": "Flooding reported after heavy rainfall.",
+                "location": "Chennai",
+                "severity": "HIGH",
+                "affected_people": 120,
+                "status": "REPORTED",
+            },
+        )
+        assert response.status_code == 201, response.text
+        incident_id = response.json()["incident_id"]
+
+        assert client.get("/incidents", headers=coordinator_headers).status_code == 200
+        assert client.get(
+            f"/incidents/{incident_id}", headers=coordinator_headers
+        ).status_code == 200
+
+        response = client.patch(
+            f"/incidents/{incident_id}",
+            headers=coordinator_headers,
+            json={"status": "VERIFIED"},
+        )
+        assert response.status_code == 200, response.text
+
+        response = client.delete(
+            f"/incidents/{incident_id}", headers=coordinator_headers
+        )
+        assert response.status_code == 200, response.text
+        print("Incident API CRUD: PASSED")
+
+        # Resource API.
+        response = client.post(
+            "/resources",
+            headers=coordinator_headers,
+            json={
+                "resource_name": "Food Kits",
+                "category": "FOOD",
+                "quantity": 100,
+                "available_quantity": 80,
+                "location": "Chennai",
+                "status": "AVAILABLE",
+            },
+        )
+        assert response.status_code == 201, response.text
+        resource_id = response.json()["resource_id"]
+
+        assert client.get("/resources", headers=coordinator_headers).status_code == 200
+        assert client.get(
+            f"/resources/{resource_id}", headers=coordinator_headers
+        ).status_code == 200
+
+        response = client.patch(
+            f"/resources/{resource_id}",
+            headers=coordinator_headers,
+            json={"available_quantity": 60},
+        )
+        assert response.status_code == 200, response.text
+
+        response = client.delete(
+            f"/resources/{resource_id}", headers=coordinator_headers
+        )
+        assert response.status_code == 200, response.text
+        print("Resource API CRUD: PASSED")
+
+        # Shelter API.
+        response = client.post(
+            "/shelters",
+            headers=coordinator_headers,
+            json={
+                "shelter_name": "Relief Centre",
+                "location": "Chennai",
+                "capacity": 200,
+                "occupied_count": 50,
+                "status": "OPEN",
+            },
+        )
+        assert response.status_code == 201, response.text
+        shelter_id = response.json()["shelter_id"]
+
+        assert client.get("/shelters", headers=coordinator_headers).status_code == 200
+        assert client.get(
+            f"/shelters/{shelter_id}", headers=coordinator_headers
+        ).status_code == 200
+
+        response = client.patch(
+            f"/shelters/{shelter_id}",
+            headers=coordinator_headers,
+            json={"occupied_count": 70},
+        )
+        assert response.status_code == 200, response.text
+
+        response = client.delete(
+            f"/shelters/{shelter_id}", headers=coordinator_headers
+        )
+        assert response.status_code == 200, response.text
+        print("Shelter API CRUD: PASSED")
+
+        # Validation and not-found behaviour.
+        response = client.post(
+            "/hospital",
+            headers=coordinator_headers,
+            json={
+                "hospital_name": "Invalid Hospital",
+                "total_beds": 10,
+                "available_beds": 20,
+            },
+        )
+        assert response.status_code == 400, response.text
+
+        response = client.get("/hospital/999999", headers=coordinator_headers)
+        assert response.status_code == 404, response.text
+        print("API validation and 404 handling: PASSED")
+
+        # RBAC: Hospital can read incidents but cannot create them.
+        response = client.get("/incidents", headers=hospital_headers)
+        assert response.status_code == 200, response.text
+
+        response = client.post(
+            "/incidents",
+            headers=hospital_headers,
+            json={
+                "title": "Hospital forbidden incident",
+                "description": "This write must be rejected.",
+                "location": "Chennai",
+                "severity": "LOW",
+                "affected_people": 1,
+                "status": "REPORTED",
+            },
+        )
+        assert response.status_code == 403, response.text
+
+        # RBAC: Stakeholder can read resources but cannot create them.
+        response = client.get("/resources", headers=stakeholder_headers)
+        assert response.status_code == 200, response.text
+
+        response = client.post(
+            "/resources",
+            headers=stakeholder_headers,
+            json={
+                "resource_name": "Forbidden Resource",
+                "category": "FOOD",
+                "quantity": 10,
+                "available_quantity": 10,
+                "location": "Chennai",
+                "status": "AVAILABLE",
+            },
+        )
+        assert response.status_code == 403, response.text
+
+        # Stakeholder must not be able to create or modify a hospital.
+        response = client.post(
+            "/hospital",
+            headers=stakeholder_headers,
+            json={
+                "hospital_name": "Forbidden Hospital",
+                "total_beds": 10,
+                "available_beds": 5,
+            },
+        )
+        assert response.status_code == 403, response.text
+        print("Role-based access control (403 restrictions): PASSED")
+
+        print("\nALL BATCH 8A JWT SECURITY + BATCH 7 API TESTS PASSED")
+
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    run_tests()

@@ -1,8 +1,7 @@
-
 from pydantic import BaseModel, Field
 
 
-class IncidentCreate(BaseModel):
+class IncidentCreateRequest(BaseModel):
     title: str = Field(min_length=3, max_length=200)
     description: str = Field(min_length=5)
     location: str = Field(min_length=2, max_length=200)
@@ -11,10 +10,15 @@ class IncidentCreate(BaseModel):
     status: str = "REPORTED"
 
 
-class IncidentUpdate(BaseModel):
+class IncidentUpdateRequest(BaseModel):
     title: str | None = None
     description: str | None = None
     location: str | None = None
     severity: str | None = None
     affected_people: int | None = Field(default=None, ge=0)
     status: str | None = None
+
+
+# Backward-compatible names used by existing code.
+IncidentCreate = IncidentCreateRequest
+IncidentUpdate = IncidentUpdateRequest

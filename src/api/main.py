@@ -2,6 +2,9 @@
 from functools import lru_cache
 
 from fastapi import FastAPI, Depends, HTTPException
+
+from src.api.auth_router import router as auth_router
+from src.auth.permissions import require_permission
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -38,6 +41,9 @@ app = FastAPI(
     description="Emergency Response and Resource Coordination Platform",
     version="0.2.0",
 )
+
+
+app.include_router(auth_router)
 
 
 class EmergencyRequest(BaseModel):
@@ -146,7 +152,7 @@ def health_check():
 # HOSPITAL MANAGEMENT
 # =====================================================
 
-@app.post("/hospital", status_code=201)
+@app.post("/hospital", status_code=201, dependencies=[Depends(require_permission("hospitals:write"))])
 def create_hospital_endpoint(
     request: HospitalCreateRequest,
     db: Session = Depends(get_db),
@@ -167,13 +173,13 @@ def create_hospital_endpoint(
     }
 
 
-@app.get("/hospitals")
+@app.get("/hospitals", dependencies=[Depends(require_permission("hospitals:read"))])
 def list_hospitals_endpoint(db: Session = Depends(get_db)):
     hospitals = hospital_service.list_hospitals(db)
     return [hospital_response(item) for item in hospitals]
 
 
-@app.get("/hospital/{hospital_id}")
+@app.get("/hospital/{hospital_id}", dependencies=[Depends(require_permission("hospitals:read"))])
 def get_hospital_endpoint(
     hospital_id: int,
     db: Session = Depends(get_db),
@@ -183,7 +189,7 @@ def get_hospital_endpoint(
     return hospital_response(hospital)
 
 
-@app.patch("/hospital/capacity")
+@app.patch("/hospital/capacity", dependencies=[Depends(require_permission("hospitals:write"))])
 def update_hospital_capacity_endpoint(
     request: HospitalCapacityUpdateRequest,
     db: Session = Depends(get_db),
@@ -205,7 +211,7 @@ def update_hospital_capacity_endpoint(
     }
 
 
-@app.patch("/hospital/{hospital_id}")
+@app.patch("/hospital/{hospital_id}", dependencies=[Depends(require_permission("hospitals:write"))])
 def update_hospital_endpoint(
     hospital_id: int,
     request: HospitalUpdateRequest,
@@ -233,7 +239,7 @@ def update_hospital_endpoint(
     }
 
 
-@app.delete("/hospital/{hospital_id}")
+@app.delete("/hospital/{hospital_id}", dependencies=[Depends(require_permission("hospitals:write"))])
 def delete_hospital_endpoint(
     hospital_id: int,
     db: Session = Depends(get_db),
@@ -242,7 +248,7 @@ def delete_hospital_endpoint(
     return ensure_deleted(result, "Hospital")
 
 
-@app.get("/hospitals/summary")
+@app.get("/hospitals/summary", dependencies=[Depends(require_permission("hospitals:read"))])
 def hospital_summary_endpoint(db: Session = Depends(get_db)):
     return hospital_service.get_hospital_summary(db)
 
@@ -251,7 +257,7 @@ def hospital_summary_endpoint(db: Session = Depends(get_db)):
 # INCIDENT MANAGEMENT
 # =====================================================
 
-@app.post("/incidents", status_code=201)
+@app.post("/incidents", status_code=201, dependencies=[Depends(require_permission("incidents:write"))])
 def create_incident_endpoint(
     request: IncidentCreateRequest,
     db: Session = Depends(get_db),
@@ -269,13 +275,13 @@ def create_incident_endpoint(
     }
 
 
-@app.get("/incidents")
+@app.get("/incidents", dependencies=[Depends(require_permission("incidents:read"))])
 def list_incidents_endpoint(db: Session = Depends(get_db)):
     incidents = incident_service.list_incidents(db)
     return [incident_response(item) for item in incidents]
 
 
-@app.get("/incidents/{incident_id}")
+@app.get("/incidents/{incident_id}", dependencies=[Depends(require_permission("incidents:read"))])
 def get_incident_endpoint(
     incident_id: int,
     db: Session = Depends(get_db),
@@ -285,7 +291,7 @@ def get_incident_endpoint(
     return incident_response(incident)
 
 
-@app.patch("/incidents/{incident_id}")
+@app.patch("/incidents/{incident_id}", dependencies=[Depends(require_permission("incidents:write"))])
 def update_incident_endpoint(
     incident_id: int,
     request: IncidentUpdateRequest,
@@ -313,7 +319,7 @@ def update_incident_endpoint(
     }
 
 
-@app.delete("/incidents/{incident_id}")
+@app.delete("/incidents/{incident_id}", dependencies=[Depends(require_permission("incidents:write"))])
 def delete_incident_endpoint(
     incident_id: int,
     db: Session = Depends(get_db),
@@ -326,7 +332,7 @@ def delete_incident_endpoint(
 # RESOURCE MANAGEMENT
 # =====================================================
 
-@app.post("/resources", status_code=201)
+@app.post("/resources", status_code=201, dependencies=[Depends(require_permission("resources:write"))])
 def create_resource_endpoint(
     request: ResourceCreateRequest,
     db: Session = Depends(get_db),
@@ -344,13 +350,13 @@ def create_resource_endpoint(
     }
 
 
-@app.get("/resources")
+@app.get("/resources", dependencies=[Depends(require_permission("resources:read"))])
 def list_resources_endpoint(db: Session = Depends(get_db)):
     resources = resource_service.list_resources(db)
     return [resource_response(item) for item in resources]
 
 
-@app.get("/resources/{resource_id}")
+@app.get("/resources/{resource_id}", dependencies=[Depends(require_permission("resources:read"))])
 def get_resource_endpoint(
     resource_id: int,
     db: Session = Depends(get_db),
@@ -360,7 +366,7 @@ def get_resource_endpoint(
     return resource_response(resource)
 
 
-@app.patch("/resources/{resource_id}")
+@app.patch("/resources/{resource_id}", dependencies=[Depends(require_permission("resources:write"))])
 def update_resource_endpoint(
     resource_id: int,
     request: ResourceUpdateRequest,
@@ -388,7 +394,7 @@ def update_resource_endpoint(
     }
 
 
-@app.delete("/resources/{resource_id}")
+@app.delete("/resources/{resource_id}", dependencies=[Depends(require_permission("resources:write"))])
 def delete_resource_endpoint(
     resource_id: int,
     db: Session = Depends(get_db),
@@ -401,7 +407,7 @@ def delete_resource_endpoint(
 # SHELTER MANAGEMENT
 # =====================================================
 
-@app.post("/shelters", status_code=201)
+@app.post("/shelters", status_code=201, dependencies=[Depends(require_permission("shelters:write"))])
 def create_shelter_endpoint(
     request: ShelterCreateRequest,
     db: Session = Depends(get_db),
@@ -419,13 +425,13 @@ def create_shelter_endpoint(
     }
 
 
-@app.get("/shelters")
+@app.get("/shelters", dependencies=[Depends(require_permission("shelters:read"))])
 def list_shelters_endpoint(db: Session = Depends(get_db)):
     shelters = shelter_service.list_shelters(db)
     return [shelter_response(item) for item in shelters]
 
 
-@app.get("/shelters/{shelter_id}")
+@app.get("/shelters/{shelter_id}", dependencies=[Depends(require_permission("shelters:read"))])
 def get_shelter_endpoint(
     shelter_id: int,
     db: Session = Depends(get_db),
@@ -435,7 +441,7 @@ def get_shelter_endpoint(
     return shelter_response(shelter)
 
 
-@app.patch("/shelters/{shelter_id}")
+@app.patch("/shelters/{shelter_id}", dependencies=[Depends(require_permission("shelters:write"))])
 def update_shelter_endpoint(
     shelter_id: int,
     request: ShelterUpdateRequest,
@@ -463,7 +469,7 @@ def update_shelter_endpoint(
     }
 
 
-@app.delete("/shelters/{shelter_id}")
+@app.delete("/shelters/{shelter_id}", dependencies=[Depends(require_permission("shelters:write"))])
 def delete_shelter_endpoint(
     shelter_id: int,
     db: Session = Depends(get_db),
@@ -476,7 +482,7 @@ def delete_shelter_endpoint(
 # EMERGENCY COORDINATION
 # =====================================================
 
-@app.post("/emergency/coordinate")
+@app.post("/emergency/coordinate", dependencies=[Depends(require_permission("ai:use"))])
 def coordinate_emergency(request: EmergencyRequest):
     try:
         from src.workflows.supervisor_worker import (

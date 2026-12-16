@@ -1,0 +1,6 @@
+
+from asyncio import tools
+
+
+def test_tools_call():
+    assert tools.call("echo", "Hello, World!") == "Hello, World!\n"

@@ -1,8 +1,7 @@
-
 from pydantic import BaseModel, Field
 
 
-class ShelterCreate(BaseModel):
+class ShelterCreateRequest(BaseModel):
     shelter_name: str = Field(min_length=2, max_length=150)
     location: str = Field(min_length=2, max_length=200)
     capacity: int = Field(ge=0)
@@ -10,9 +9,14 @@ class ShelterCreate(BaseModel):
     status: str = "OPEN"
 
 
-class ShelterUpdate(BaseModel):
+class ShelterUpdateRequest(BaseModel):
     shelter_name: str | None = None
     location: str | None = None
     capacity: int | None = Field(default=None, ge=0)
     occupied_count: int | None = Field(default=None, ge=0)
     status: str | None = None
+
+
+# Backward-compatible names used by existing code.
+ShelterCreate = ShelterCreateRequest
+ShelterUpdate = ShelterUpdateRequest
