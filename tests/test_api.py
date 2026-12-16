@@ -17,7 +17,7 @@ from src.auth.models import User  # noqa: F401 - register users table
 from src.auth.service import create_user
 from src.auth.security import create_access_token
 
-
+from unittest.mock import patch
 # ---------------------------------------------------------
 # ISOLATED TEST DATABASE
 # ---------------------------------------------------------
@@ -45,7 +45,6 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
-
 
 
 def create_test_users_and_tokens():
@@ -92,7 +91,6 @@ def create_test_users_and_tokens():
 
     print("Authentication and JWT login: PASSED")
     return tokens, owned_hospital_id
-
 
 
 def auth_headers(token):
@@ -145,6 +143,87 @@ def run_tests():
         assert response.status_code == 401, response.text
         print("Expired JWT rejection: PASSED")
 
+        # A token must stop working immediately when its user is deactivated.
+        db = TestingSessionLocal()
+        try:
+            coordinator_user = (
+                db.query(User)
+                .filter(User.username == "test_coordinator")
+                .first()
+            )
+            coordinator_user.is_active = False
+            db.commit()
+        finally:
+            db.close()
+
+        response = client.get("/auth/me", headers=coordinator_headers)
+        assert response.status_code == 401, response.text
+
+        db = TestingSessionLocal()
+        try:
+            coordinator_user = (
+                db.query(User)
+                .filter(User.username == "test_coordinator")
+                .first()
+            )
+            coordinator_user.is_active = True
+            db.commit()
+        finally:
+            db.close()
+        print("Inactive user token rejection: PASSED")
+
+        # A role change must invalidate tokens issued with the previous role.
+        db = TestingSessionLocal()
+        try:
+            coordinator_user = (
+                db.query(User)
+                .filter(User.username == "test_coordinator")
+                .first()
+            )
+            coordinator_user.role = "Stakeholder"
+            db.commit()
+        finally:
+            db.close()
+
+        response = client.get("/auth/me", headers=coordinator_headers)
+        assert response.status_code == 401, response.text
+
+        db = TestingSessionLocal()
+        try:
+            coordinator_user = (
+                db.query(User)
+                .filter(User.username == "test_coordinator")
+                .first()
+            )
+            coordinator_user.role = "Coordinator"
+            db.commit()
+        finally:
+            db.close()
+        print("Role change invalidates old JWT: PASSED")
+
+        # Unexpected internal errors must not leak details to API clients.
+        with patch(
+            "src.api.main.get_rag_resources",
+            side_effect=RuntimeError("SECRET_INTERNAL_DATABASE_PATH"),
+        ):
+            response = client.post(
+                "/emergency/coordinate",
+                headers=coordinator_headers,
+                json={
+                    "goal": "Coordinate emergency response for flood victims"
+                },
+            )
+
+        assert response.status_code == 500, response.text
+
+        response_data = response.json()
+        assert response_data["detail"] == (
+            "Emergency coordination failed. Please try again later."
+        )
+        assert "SECRET_INTERNAL_DATABASE_PATH" not in response.text
+
+        print("Emergency coordination error handling: PASSED")
+
         # Hospital API: create, list, get, update, capacity update, summary, delete.
         response = client.post(
             "/hospital",
@@ -158,7 +237,8 @@ def run_tests():
         assert response.status_code == 201, response.text
         hospital_id = response.json()["hospital_id"]
 
-        assert client.get("/hospitals", headers=coordinator_headers).status_code == 200
+        assert client.get(
+            "/hospitals", headers=coordinator_headers).status_code == 200
         assert client.get(
             f"/hospital/{hospital_id}", headers=coordinator_headers
         ).status_code == 200
@@ -170,10 +250,12 @@ def run_tests():
         )
         assert own_hospital_response.status_code == 200, own_hospital_response.text
 
-        hospital_list_response = client.get("/hospitals", headers=hospital_headers)
+        hospital_list_response = client.get(
+            "/hospitals", headers=hospital_headers)
         assert hospital_list_response.status_code == 200, hospital_list_response.text
         assert len(hospital_list_response.json()) == 1
-        assert hospital_list_response.json()[0]["hospital_id"] == hospital_user_hospital_id
+        assert hospital_list_response.json(
+        )[0]["hospital_id"] == hospital_user_hospital_id
 
         other_hospital_response = client.get(
             f"/hospital/{hospital_id}",
@@ -195,6 +277,13 @@ def run_tests():
         )
         assert other_capacity_response.status_code == 404, other_capacity_response.text
 
+        own_update_response = client.patch(
+            f"/hospital/{hospital_user_hospital_id}",
+            headers=hospital_headers,
+            json={"status": "BUSY"},
+        )
+        assert own_update_response.status_code == 200, own_update_response.text
+
         own_capacity_response = client.patch(
             "/hospital/capacity",
             headers=hospital_headers,
@@ -205,7 +294,8 @@ def run_tests():
         hospital_create_response = client.post(
             "/hospital",
             headers=hospital_headers,
-            json={"hospital_name": "Not Allowed", "total_beds": 10, "available_beds": 5},
+            json={"hospital_name": "Not Allowed",
+                  "total_beds": 10, "available_beds": 5},
         )
         assert hospital_create_response.status_code == 403, hospital_create_response.text
 
@@ -214,6 +304,14 @@ def run_tests():
             headers=hospital_headers,
         )
         assert hospital_delete_response.status_code == 403, hospital_delete_response.text
+
+        stakeholder_hospital_delete_response = client.delete(
+            f"/hospital/{hospital_user_hospital_id}",
+            headers=stakeholder_headers,
+        )
+        assert stakeholder_hospital_delete_response.status_code == 403, (
+            stakeholder_hospital_delete_response.text
+        )
 
         print("Hospital data ownership isolation: PASSED")
 
@@ -256,7 +354,8 @@ def run_tests():
         assert response.status_code == 201, response.text
         incident_id = response.json()["incident_id"]
 
-        assert client.get("/incidents", headers=coordinator_headers).status_code == 200
+        assert client.get(
+            "/incidents", headers=coordinator_headers).status_code == 200
         assert client.get(
             f"/incidents/{incident_id}", headers=coordinator_headers
         ).status_code == 200
@@ -267,6 +366,17 @@ def run_tests():
             json={"status": "VERIFIED"},
         )
         assert response.status_code == 200, response.text
+
+        for role_name, role_headers in (
+            ("Hospital", hospital_headers),
+            ("Stakeholder", stakeholder_headers),
+        ):
+            forbidden_delete = client.delete(
+                f"/incidents/{incident_id}", headers=role_headers
+            )
+            assert forbidden_delete.status_code == 403, (
+                f"{role_name} must not delete incidents: {forbidden_delete.text}"
+            )
 
         response = client.delete(
             f"/incidents/{incident_id}", headers=coordinator_headers
@@ -290,7 +400,8 @@ def run_tests():
         assert response.status_code == 201, response.text
         resource_id = response.json()["resource_id"]
 
-        assert client.get("/resources", headers=coordinator_headers).status_code == 200
+        assert client.get(
+            "/resources", headers=coordinator_headers).status_code == 200
         assert client.get(
             f"/resources/{resource_id}", headers=coordinator_headers
         ).status_code == 200
@@ -301,6 +412,17 @@ def run_tests():
             json={"available_quantity": 60},
         )
         assert response.status_code == 200, response.text
+
+        for role_name, role_headers in (
+            ("Hospital", hospital_headers),
+            ("Stakeholder", stakeholder_headers),
+        ):
+            forbidden_delete = client.delete(
+                f"/resources/{resource_id}", headers=role_headers
+            )
+            assert forbidden_delete.status_code == 403, (
+                f"{role_name} must not delete resources: {forbidden_delete.text}"
+            )
 
         response = client.delete(
             f"/resources/{resource_id}", headers=coordinator_headers
@@ -323,7 +445,8 @@ def run_tests():
         assert response.status_code == 201, response.text
         shelter_id = response.json()["shelter_id"]
 
-        assert client.get("/shelters", headers=coordinator_headers).status_code == 200
+        assert client.get(
+            "/shelters", headers=coordinator_headers).status_code == 200
         assert client.get(
             f"/shelters/{shelter_id}", headers=coordinator_headers
         ).status_code == 200
@@ -335,11 +458,23 @@ def run_tests():
         )
         assert response.status_code == 200, response.text
 
+        for role_name, role_headers in (
+            ("Hospital", hospital_headers),
+            ("Stakeholder", stakeholder_headers),
+        ):
+            forbidden_delete = client.delete(
+                f"/shelters/{shelter_id}", headers=role_headers
+            )
+            assert forbidden_delete.status_code == 403, (
+                f"{role_name} must not delete shelters: {forbidden_delete.text}"
+            )
+
         response = client.delete(
             f"/shelters/{shelter_id}", headers=coordinator_headers
         )
         assert response.status_code == 200, response.text
         print("Shelter API CRUD: PASSED")
+        print("Delete permission boundaries (Coordinator only): PASSED")
 
         # Validation and not-found behaviour.
         response = client.post(
@@ -406,7 +541,8 @@ def run_tests():
         assert response.status_code == 403, response.text
         print("Role-based access control (403 restrictions): PASSED")
 
-        print("\nALL BATCH 7 + 8A + 8B AUTHENTICATION, JWT, RBAC AND OWNERSHIP TESTS PASSED")
+        print(
+            "\nALL BATCH 7 + 8A + 8B + 9 API SECURITY TESTS PASSED")
 
     finally:
         app.dependency_overrides.pop(get_db, None)

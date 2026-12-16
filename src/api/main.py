@@ -1,5 +1,6 @@
 
 from functools import lru_cache
+import logging
 
 from fastapi import FastAPI, Depends, HTTPException
 
@@ -35,6 +36,9 @@ from src.services import (
     resource_service,
     shelter_service,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 app = FastAPI(
@@ -363,7 +367,7 @@ def update_incident_endpoint(
     }
 
 
-@app.delete("/incidents/{incident_id}", dependencies=[Depends(require_permission("incidents:write"))])
+@app.delete("/incidents/{incident_id}", dependencies=[Depends(require_permission("incidents:delete"))])
 def delete_incident_endpoint(
     incident_id: int,
     db: Session = Depends(get_db),
@@ -438,7 +442,7 @@ def update_resource_endpoint(
     }
 
 
-@app.delete("/resources/{resource_id}", dependencies=[Depends(require_permission("resources:write"))])
+@app.delete("/resources/{resource_id}", dependencies=[Depends(require_permission("resources:delete"))])
 def delete_resource_endpoint(
     resource_id: int,
     db: Session = Depends(get_db),
@@ -513,7 +517,7 @@ def update_shelter_endpoint(
     }
 
 
-@app.delete("/shelters/{shelter_id}", dependencies=[Depends(require_permission("shelters:write"))])
+@app.delete("/shelters/{shelter_id}", dependencies=[Depends(require_permission("shelters:delete"))])
 def delete_shelter_endpoint(
     shelter_id: int,
     db: Session = Depends(get_db),
@@ -565,8 +569,9 @@ def coordinate_emergency(request: EmergencyRequest):
             detail=str(error),
         )
 
-    except Exception as error:
+    except Exception:
+        logger.exception("Emergency coordination failed")
         raise HTTPException(
             status_code=500,
-            detail=f"Emergency coordination failed: {str(error)}",
+            detail="Emergency coordination failed. Please try again later.",
         )
