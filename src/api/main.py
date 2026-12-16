@@ -4,7 +4,8 @@ from functools import lru_cache
 from fastapi import FastAPI, Depends, HTTPException
 
 from src.api.auth_router import router as auth_router
-from src.auth.permissions import require_permission
+from src.auth.permissions import require_permission, get_current_user
+from src.auth.models import User
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -65,6 +66,19 @@ def ensure_record_exists(record, entity_name: str):
             detail=f"{entity_name} not found",
         )
     return record
+
+
+def ensure_hospital_scope(user: User, hospital_id: int):
+    """Limit Hospital-role users to the hospital assigned to their account."""
+    if user.role == "Hospital":
+        if user.hospital_id is None:
+            raise HTTPException(
+                status_code=403,
+                detail="Hospital account is not linked to a hospital",
+            )
+        if user.hospital_id != hospital_id:
+            # Return 404 so the API does not disclose another hospital's existence.
+            raise HTTPException(status_code=404, detail="Hospital not found")
 
 
 def ensure_deleted(result, entity_name: str):
@@ -152,7 +166,7 @@ def health_check():
 # HOSPITAL MANAGEMENT
 # =====================================================
 
-@app.post("/hospital", status_code=201, dependencies=[Depends(require_permission("hospitals:write"))])
+@app.post("/hospital", status_code=201, dependencies=[Depends(require_permission("hospitals:create"))])
 def create_hospital_endpoint(
     request: HospitalCreateRequest,
     db: Session = Depends(get_db),
@@ -174,7 +188,17 @@ def create_hospital_endpoint(
 
 
 @app.get("/hospitals", dependencies=[Depends(require_permission("hospitals:read"))])
-def list_hospitals_endpoint(db: Session = Depends(get_db)):
+def list_hospitals_endpoint(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    if user.role == "Hospital":
+        if user.hospital_id is None:
+            raise HTTPException(status_code=403, detail="Hospital account is not linked to a hospital")
+        hospital = hospital_service.get_hospital_details(db, user.hospital_id)
+        ensure_record_exists(hospital, "Hospital")
+        return [hospital_response(hospital)]
+
     hospitals = hospital_service.list_hospitals(db)
     return [hospital_response(item) for item in hospitals]
 
@@ -183,9 +207,11 @@ def list_hospitals_endpoint(db: Session = Depends(get_db)):
 def get_hospital_endpoint(
     hospital_id: int,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     hospital = hospital_service.get_hospital_details(db, hospital_id)
     ensure_record_exists(hospital, "Hospital")
+    ensure_hospital_scope(user, hospital_id)
     return hospital_response(hospital)
 
 
@@ -193,7 +219,9 @@ def get_hospital_endpoint(
 def update_hospital_capacity_endpoint(
     request: HospitalCapacityUpdateRequest,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
+    ensure_hospital_scope(user, request.hospital_id)
     try:
         hospital = hospital_service.update_hospital_capacity(
             db,
@@ -216,7 +244,9 @@ def update_hospital_endpoint(
     hospital_id: int,
     request: HospitalUpdateRequest,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
+    ensure_hospital_scope(user, hospital_id)
     data = request.model_dump(exclude_unset=True)
 
     if not data:
@@ -239,7 +269,7 @@ def update_hospital_endpoint(
     }
 
 
-@app.delete("/hospital/{hospital_id}", dependencies=[Depends(require_permission("hospitals:write"))])
+@app.delete("/hospital/{hospital_id}", dependencies=[Depends(require_permission("hospitals:delete"))])
 def delete_hospital_endpoint(
     hospital_id: int,
     db: Session = Depends(get_db),
@@ -249,7 +279,21 @@ def delete_hospital_endpoint(
 
 
 @app.get("/hospitals/summary", dependencies=[Depends(require_permission("hospitals:read"))])
-def hospital_summary_endpoint(db: Session = Depends(get_db)):
+def hospital_summary_endpoint(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    if user.role == "Hospital":
+        if user.hospital_id is None:
+            raise HTTPException(status_code=403, detail="Hospital account is not linked to a hospital")
+        hospital = hospital_service.get_hospital_details(db, user.hospital_id)
+        ensure_record_exists(hospital, "Hospital")
+        return {
+            "total_hospitals": 1,
+            "total_beds": hospital.total_beds,
+            "available_beds": hospital.available_beds,
+            "occupied_beds": hospital.total_beds - hospital.available_beds,
+        }
     return hospital_service.get_hospital_summary(db)
 
 

@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from src.api.main import app
 from src.database.database import Base, get_db
 from src.database import models  # noqa: F401 - register operational tables
+from src.database.models import Hospital
 from src.auth.models import User  # noqa: F401 - register users table
 from src.auth.service import create_user
 from src.auth.security import create_access_token
@@ -46,34 +47,52 @@ app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
 
 
+
 def create_test_users_and_tokens():
     """Create test-only users and obtain JWTs through the real login API."""
     db = TestingSessionLocal()
     try:
+        # Create a hospital record and bind the test Hospital user to it.
+        owned_hospital = Hospital(
+            hospital_name="Hospital User Own Facility",
+            total_beds=50,
+            available_beds=40,
+        )
+        db.add(owned_hospital)
+        db.commit()
+        db.refresh(owned_hospital)
+
+        # Store the ID while the database session is still open.
+        owned_hospital_id = owned_hospital.hospital_id
+
         test_users = [
-            ("test_coordinator", "CoordinatorTest@123", "Coordinator"),
-            ("test_hospital", "HospitalTest@123", "Hospital"),
-            ("test_stakeholder", "StakeholderTest@123", "Stakeholder"),
+            ("test_coordinator", "CoordinatorTest@123", "Coordinator", None),
+            ("test_hospital", "HospitalTest@123", "Hospital", owned_hospital_id),
+            ("test_stakeholder", "StakeholderTest@123", "Stakeholder", None),
         ]
-        for username, password, role in test_users:
-            create_user(db, username, password, role)
+
+        for username, password, role, hospital_id in test_users:
+            create_user(db, username, password, role, hospital_id=hospital_id)
+
     finally:
         db.close()
 
     tokens = {}
-    for username, password, role in test_users:
+    for username, password, role, _hospital_id in test_users:
         response = client.post(
             "/auth/login",
             json={"username": username, "password": password},
         )
         assert response.status_code == 200, response.text
+
         result = response.json()
         assert result["token_type"].lower() == "bearer"
         assert result["role"] == role
         tokens[role] = result["access_token"]
 
     print("Authentication and JWT login: PASSED")
-    return tokens
+    return tokens, owned_hospital_id
+
 
 
 def auth_headers(token):
@@ -82,7 +101,7 @@ def auth_headers(token):
 
 def run_tests():
     try:
-        tokens = create_test_users_and_tokens()
+        tokens, hospital_user_hospital_id = create_test_users_and_tokens()
         coordinator_headers = auth_headers(tokens["Coordinator"])
         hospital_headers = auth_headers(tokens["Hospital"])
         stakeholder_headers = auth_headers(tokens["Stakeholder"])
@@ -143,6 +162,60 @@ def run_tests():
         assert client.get(
             f"/hospital/{hospital_id}", headers=coordinator_headers
         ).status_code == 200
+
+        # Hospital users can see only their assigned hospital.
+        own_hospital_response = client.get(
+            f"/hospital/{hospital_user_hospital_id}",
+            headers=hospital_headers,
+        )
+        assert own_hospital_response.status_code == 200, own_hospital_response.text
+
+        hospital_list_response = client.get("/hospitals", headers=hospital_headers)
+        assert hospital_list_response.status_code == 200, hospital_list_response.text
+        assert len(hospital_list_response.json()) == 1
+        assert hospital_list_response.json()[0]["hospital_id"] == hospital_user_hospital_id
+
+        other_hospital_response = client.get(
+            f"/hospital/{hospital_id}",
+            headers=hospital_headers,
+        )
+        assert other_hospital_response.status_code == 404, other_hospital_response.text
+
+        other_update_response = client.patch(
+            f"/hospital/{hospital_id}",
+            headers=hospital_headers,
+            json={"status": "COMPROMISED"},
+        )
+        assert other_update_response.status_code == 404, other_update_response.text
+
+        other_capacity_response = client.patch(
+            "/hospital/capacity",
+            headers=hospital_headers,
+            json={"hospital_id": hospital_id, "available_beds": 1},
+        )
+        assert other_capacity_response.status_code == 404, other_capacity_response.text
+
+        own_capacity_response = client.patch(
+            "/hospital/capacity",
+            headers=hospital_headers,
+            json={"hospital_id": hospital_user_hospital_id, "available_beds": 35},
+        )
+        assert own_capacity_response.status_code == 200, own_capacity_response.text
+
+        hospital_create_response = client.post(
+            "/hospital",
+            headers=hospital_headers,
+            json={"hospital_name": "Not Allowed", "total_beds": 10, "available_beds": 5},
+        )
+        assert hospital_create_response.status_code == 403, hospital_create_response.text
+
+        hospital_delete_response = client.delete(
+            f"/hospital/{hospital_user_hospital_id}",
+            headers=hospital_headers,
+        )
+        assert hospital_delete_response.status_code == 403, hospital_delete_response.text
+
+        print("Hospital data ownership isolation: PASSED")
 
         response = client.patch(
             f"/hospital/{hospital_id}",
@@ -333,7 +406,7 @@ def run_tests():
         assert response.status_code == 403, response.text
         print("Role-based access control (403 restrictions): PASSED")
 
-        print("\nALL BATCH 8A JWT SECURITY + BATCH 7 API TESTS PASSED")
+        print("\nALL BATCH 7 + 8A + 8B AUTHENTICATION, JWT, RBAC AND OWNERSHIP TESTS PASSED")
 
     finally:
         app.dependency_overrides.pop(get_db, None)

@@ -17,4 +17,5 @@ class UserResponse(BaseModel):
     user_id: int
     username: str
     role: str
+    hospital_id: int | None = None
     is_active: bool
