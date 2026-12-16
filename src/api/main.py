@@ -9,38 +9,115 @@ from src.database.database import get_db
 
 from src.schemas.hospital import (
     HospitalCreateRequest,
-    HospitalCapacityUpdateRequest
+    HospitalCapacityUpdateRequest,
+    HospitalUpdateRequest,
+)
+from src.schemas.incident import (
+    IncidentCreateRequest,
+    IncidentUpdateRequest,
+)
+from src.schemas.resource import (
+    ResourceCreateRequest,
+    ResourceUpdateRequest,
+)
+from src.schemas.shelter import (
+    ShelterCreateRequest,
+    ShelterUpdateRequest,
 )
 
-from src.services.hospital_service import (
-    register_hospital,
-    get_hospital_details,
-    update_hospital_capacity,
-    get_hospital_summary
+from src.services import (
+    hospital_service,
+    incident_service,
+    resource_service,
+    shelter_service,
 )
 
-
-# =====================================================
-# FASTAPI APPLICATION
-# =====================================================
 
 app = FastAPI(
     title="ReliefWeave AI",
     description="Emergency Response and Resource Coordination Platform",
-    version="0.1.0"
+    version="0.2.0",
 )
 
 
-# =====================================================
-# REQUEST SCHEMAS
-# =====================================================
-
 class EmergencyRequest(BaseModel):
+    goal: str = Field(min_length=10, max_length=2000)
 
-    goal: str = Field(
-        min_length=10,
-        max_length=2000
-    )
+
+# =====================================================
+# SHARED HELPERS
+# =====================================================
+
+def handle_validation_error(error: ValueError):
+    raise HTTPException(status_code=400, detail=str(error))
+
+
+def ensure_record_exists(record, entity_name: str):
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"{entity_name} not found",
+        )
+    return record
+
+
+def ensure_deleted(result, entity_name: str):
+    if not result:
+        raise HTTPException(
+            status_code=404,
+            detail=f"{entity_name} not found",
+        )
+    return {
+        "message": f"{entity_name} deleted successfully"
+    }
+
+
+def hospital_response(hospital):
+    return {
+        "hospital_id": hospital.hospital_id,
+        "hospital_name": hospital.hospital_name,
+        "total_beds": hospital.total_beds,
+        "available_beds": hospital.available_beds,
+        "status": hospital.status,
+    }
+
+
+def incident_response(incident):
+    return {
+        "incident_id": incident.incident_id,
+        "title": incident.title,
+        "description": incident.description,
+        "location": incident.location,
+        "severity": incident.severity,
+        "affected_people": incident.affected_people,
+        "status": incident.status,
+        "created_at": incident.created_at,
+    }
+
+
+def resource_response(resource):
+    return {
+        "resource_id": resource.resource_id,
+        "resource_name": resource.resource_name,
+        "category": resource.category,
+        "quantity": resource.quantity,
+        "available_quantity": resource.available_quantity,
+        "location": resource.location,
+        "status": resource.status,
+        "created_at": resource.created_at,
+    }
+
+
+def shelter_response(shelter):
+    return {
+        "shelter_id": shelter.shelter_id,
+        "shelter_name": shelter.shelter_name,
+        "location": shelter.location,
+        "capacity": shelter.capacity,
+        "occupied_count": shelter.occupied_count,
+        "status": shelter.status,
+        "created_at": shelter.created_at,
+    }
 
 
 # =====================================================
@@ -49,9 +126,7 @@ class EmergencyRequest(BaseModel):
 
 @lru_cache(maxsize=1)
 def get_rag_resources():
-
     from src.workflows.agentic_rag import initialize_resources
-
     return initialize_resources()
 
 
@@ -61,10 +136,9 @@ def get_rag_resources():
 
 @app.get("/health")
 def health_check():
-
     return {
         "status": "healthy",
-        "application": "ReliefWeave AI"
+        "application": "ReliefWeave AI",
     }
 
 
@@ -75,108 +149,327 @@ def health_check():
 @app.post("/hospital", status_code=201)
 def create_hospital_endpoint(
     request: HospitalCreateRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-
     try:
-
-        hospital = register_hospital(
+        hospital = hospital_service.register_hospital(
             db,
             request.hospital_name,
             request.total_beds,
-            request.available_beds
+            request.available_beds,
         )
-
     except ValueError as error:
-
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
+        handle_validation_error(error)
 
     return {
         "message": "Hospital created successfully",
-        "hospital_id": hospital.hospital_id,
-        "hospital_name": hospital.hospital_name,
-        "total_beds": hospital.total_beds,
-        "available_beds": hospital.available_beds
+        **hospital_response(hospital),
     }
+
+
+@app.get("/hospitals")
+def list_hospitals_endpoint(db: Session = Depends(get_db)):
+    hospitals = hospital_service.list_hospitals(db)
+    return [hospital_response(item) for item in hospitals]
 
 
 @app.get("/hospital/{hospital_id}")
 def get_hospital_endpoint(
     hospital_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-
-    hospital = get_hospital_details(
-        db,
-        hospital_id
-    )
-
-    if hospital is None:
-
-        raise HTTPException(
-            status_code=404,
-            detail="Hospital not found"
-        )
-
-    return {
-        "hospital_id": hospital.hospital_id,
-        "hospital_name": hospital.hospital_name,
-        "total_beds": hospital.total_beds,
-        "available_beds": hospital.available_beds,
-        "status": hospital.status
-    }
+    hospital = hospital_service.get_hospital_details(db, hospital_id)
+    ensure_record_exists(hospital, "Hospital")
+    return hospital_response(hospital)
 
 
 @app.patch("/hospital/capacity")
 def update_hospital_capacity_endpoint(
     request: HospitalCapacityUpdateRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-
     try:
-
-        hospital = update_hospital_capacity(
+        hospital = hospital_service.update_hospital_capacity(
             db,
             request.hospital_id,
-            request.available_beds
+            request.available_beds,
         )
-
     except ValueError as error:
+        handle_validation_error(error)
 
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
-
-    if hospital is None:
-
-        raise HTTPException(
-            status_code=404,
-            detail="Hospital not found"
-        )
+    ensure_record_exists(hospital, "Hospital")
 
     return {
         "message": "Hospital capacity updated successfully",
-        "hospital_id": hospital.hospital_id,
-        "hospital_name": hospital.hospital_name,
-        "total_beds": hospital.total_beds,
-        "available_beds": hospital.available_beds
+        **hospital_response(hospital),
     }
 
 
-# =====================================================
-# HOSPITAL DASHBOARD SUMMARY
-# =====================================================
+@app.patch("/hospital/{hospital_id}")
+def update_hospital_endpoint(
+    hospital_id: int,
+    request: HospitalUpdateRequest,
+    db: Session = Depends(get_db),
+):
+    data = request.model_dump(exclude_unset=True)
+
+    if not data:
+        raise HTTPException(
+            status_code=400,
+            detail="At least one field must be provided",
+        )
+
+    try:
+        hospital = hospital_service.update_hospital(
+            db, hospital_id, data
+        )
+    except ValueError as error:
+        handle_validation_error(error)
+
+    ensure_record_exists(hospital, "Hospital")
+    return {
+        "message": "Hospital updated successfully",
+        **hospital_response(hospital),
+    }
+
+
+@app.delete("/hospital/{hospital_id}")
+def delete_hospital_endpoint(
+    hospital_id: int,
+    db: Session = Depends(get_db),
+):
+    result = hospital_service.delete_hospital(db, hospital_id)
+    return ensure_deleted(result, "Hospital")
+
 
 @app.get("/hospitals/summary")
-def hospital_summary_endpoint(
-    db: Session = Depends(get_db)
-):
+def hospital_summary_endpoint(db: Session = Depends(get_db)):
+    return hospital_service.get_hospital_summary(db)
 
-    return get_hospital_summary(db)
+
+# =====================================================
+# INCIDENT MANAGEMENT
+# =====================================================
+
+@app.post("/incidents", status_code=201)
+def create_incident_endpoint(
+    request: IncidentCreateRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        incident = incident_service.create_incident(
+            db, request.model_dump()
+        )
+    except ValueError as error:
+        handle_validation_error(error)
+
+    return {
+        "message": "Incident created successfully",
+        **incident_response(incident),
+    }
+
+
+@app.get("/incidents")
+def list_incidents_endpoint(db: Session = Depends(get_db)):
+    incidents = incident_service.list_incidents(db)
+    return [incident_response(item) for item in incidents]
+
+
+@app.get("/incidents/{incident_id}")
+def get_incident_endpoint(
+    incident_id: int,
+    db: Session = Depends(get_db),
+):
+    incident = incident_service.get_incident_details(db, incident_id)
+    ensure_record_exists(incident, "Incident")
+    return incident_response(incident)
+
+
+@app.patch("/incidents/{incident_id}")
+def update_incident_endpoint(
+    incident_id: int,
+    request: IncidentUpdateRequest,
+    db: Session = Depends(get_db),
+):
+    data = request.model_dump(exclude_unset=True)
+
+    if not data:
+        raise HTTPException(
+            status_code=400,
+            detail="At least one field must be provided",
+        )
+
+    try:
+        incident = incident_service.update_incident(
+            db, incident_id, data
+        )
+    except ValueError as error:
+        handle_validation_error(error)
+
+    ensure_record_exists(incident, "Incident")
+    return {
+        "message": "Incident updated successfully",
+        **incident_response(incident),
+    }
+
+
+@app.delete("/incidents/{incident_id}")
+def delete_incident_endpoint(
+    incident_id: int,
+    db: Session = Depends(get_db),
+):
+    result = incident_service.delete_incident(db, incident_id)
+    return ensure_deleted(result, "Incident")
+
+
+# =====================================================
+# RESOURCE MANAGEMENT
+# =====================================================
+
+@app.post("/resources", status_code=201)
+def create_resource_endpoint(
+    request: ResourceCreateRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        resource = resource_service.create_resource(
+            db, request.model_dump()
+        )
+    except ValueError as error:
+        handle_validation_error(error)
+
+    return {
+        "message": "Resource created successfully",
+        **resource_response(resource),
+    }
+
+
+@app.get("/resources")
+def list_resources_endpoint(db: Session = Depends(get_db)):
+    resources = resource_service.list_resources(db)
+    return [resource_response(item) for item in resources]
+
+
+@app.get("/resources/{resource_id}")
+def get_resource_endpoint(
+    resource_id: int,
+    db: Session = Depends(get_db),
+):
+    resource = resource_service.get_resource_details(db, resource_id)
+    ensure_record_exists(resource, "Resource")
+    return resource_response(resource)
+
+
+@app.patch("/resources/{resource_id}")
+def update_resource_endpoint(
+    resource_id: int,
+    request: ResourceUpdateRequest,
+    db: Session = Depends(get_db),
+):
+    data = request.model_dump(exclude_unset=True)
+
+    if not data:
+        raise HTTPException(
+            status_code=400,
+            detail="At least one field must be provided",
+        )
+
+    try:
+        resource = resource_service.update_resource(
+            db, resource_id, data
+        )
+    except ValueError as error:
+        handle_validation_error(error)
+
+    ensure_record_exists(resource, "Resource")
+    return {
+        "message": "Resource updated successfully",
+        **resource_response(resource),
+    }
+
+
+@app.delete("/resources/{resource_id}")
+def delete_resource_endpoint(
+    resource_id: int,
+    db: Session = Depends(get_db),
+):
+    result = resource_service.delete_resource(db, resource_id)
+    return ensure_deleted(result, "Resource")
+
+
+# =====================================================
+# SHELTER MANAGEMENT
+# =====================================================
+
+@app.post("/shelters", status_code=201)
+def create_shelter_endpoint(
+    request: ShelterCreateRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        shelter = shelter_service.create_shelter(
+            db, request.model_dump()
+        )
+    except ValueError as error:
+        handle_validation_error(error)
+
+    return {
+        "message": "Shelter created successfully",
+        **shelter_response(shelter),
+    }
+
+
+@app.get("/shelters")
+def list_shelters_endpoint(db: Session = Depends(get_db)):
+    shelters = shelter_service.list_shelters(db)
+    return [shelter_response(item) for item in shelters]
+
+
+@app.get("/shelters/{shelter_id}")
+def get_shelter_endpoint(
+    shelter_id: int,
+    db: Session = Depends(get_db),
+):
+    shelter = shelter_service.get_shelter_details(db, shelter_id)
+    ensure_record_exists(shelter, "Shelter")
+    return shelter_response(shelter)
+
+
+@app.patch("/shelters/{shelter_id}")
+def update_shelter_endpoint(
+    shelter_id: int,
+    request: ShelterUpdateRequest,
+    db: Session = Depends(get_db),
+):
+    data = request.model_dump(exclude_unset=True)
+
+    if not data:
+        raise HTTPException(
+            status_code=400,
+            detail="At least one field must be provided",
+        )
+
+    try:
+        shelter = shelter_service.update_shelter(
+            db, shelter_id, data
+        )
+    except ValueError as error:
+        handle_validation_error(error)
+
+    ensure_record_exists(shelter, "Shelter")
+    return {
+        "message": "Shelter updated successfully",
+        **shelter_response(shelter),
+    }
+
+
+@app.delete("/shelters/{shelter_id}")
+def delete_shelter_endpoint(
+    shelter_id: int,
+    db: Session = Depends(get_db),
+):
+    result = shelter_service.delete_shelter(db, shelter_id)
+    return ensure_deleted(result, "Shelter")
 
 
 # =====================================================
@@ -184,66 +477,46 @@ def hospital_summary_endpoint(
 # =====================================================
 
 @app.post("/emergency/coordinate")
-def coordinate_emergency(
-    request: EmergencyRequest
-):
-
+def coordinate_emergency(request: EmergencyRequest):
     try:
-
-        from src.workflows.supervisor_worker import run_supervisor_worker
+        from src.workflows.supervisor_worker import (
+            run_supervisor_worker
+        )
 
         resources = get_rag_resources()
 
         result = run_supervisor_worker(
             goal=request.goal,
-            resources=resources
+            resources=resources,
         )
 
         return {
-            "goal": result.get(
-                "goal",
-                request.goal
-            ),
-            "goal_status": result.get(
-                "goal_status",
-                "unknown"
-            ),
-            "final_response": result.get(
-                "final_response",
-                ""
-            ),
-            "analysis": result.get(
-                "analysis",
-                ""
-            ),
+            "goal": result.get("goal", request.goal),
+            "goal_status": result.get("goal_status", "unknown"),
+            "final_response": result.get("final_response", ""),
+            "analysis": result.get("analysis", ""),
             "validation_status": result.get(
-                "validation_status",
-                "unknown"
+                "validation_status", "unknown"
             ),
             "validation_reason": result.get(
-                "validation_reason",
-                ""
+                "validation_reason", ""
             ),
             "research_results": result.get(
-                "research_results",
-                []
+                "research_results", []
             ),
             "blocked_results": result.get(
-                "blocked_results",
-                []
-            )
+                "blocked_results", []
+            ),
         }
 
     except ValueError as error:
-
         raise HTTPException(
             status_code=400,
-            detail=str(error)
+            detail=str(error),
         )
 
     except Exception as error:
-
         raise HTTPException(
             status_code=500,
-            detail=f"Emergency coordination failed: {str(error)}"
+            detail=f"Emergency coordination failed: {str(error)}",
         )

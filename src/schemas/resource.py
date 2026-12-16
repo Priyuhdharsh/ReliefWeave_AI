@@ -1,0 +1,20 @@
+
+from pydantic import BaseModel, Field
+
+
+class ResourceCreate(BaseModel):
+    resource_name: str = Field(min_length=2, max_length=150)
+    category: str = Field(min_length=2, max_length=100)
+    quantity: int = Field(ge=0)
+    available_quantity: int = Field(ge=0)
+    location: str = Field(min_length=2, max_length=200)
+    status: str = "AVAILABLE"
+
+
+class ResourceUpdate(BaseModel):
+    resource_name: str | None = None
+    category: str | None = None
+    quantity: int | None = Field(default=None, ge=0)
+    available_quantity: int | None = Field(default=None, ge=0)
+    location: str | None = None
+    status: str | None = None

@@ -1,3 +1,4 @@
+
 from collections import defaultdict
 
 from src.agents.agent_planner import plan_tasks
@@ -112,11 +113,19 @@ Return ONLY: supported, partially_supported, or not_found.
 """
 
     response = llm.invoke(prompt)
-    raw_value = response.content if hasattr(
-        response, "content") else str(response)
+    raw_value = (
+        response.content
+        if hasattr(response, "content")
+        else str(response)
+    )
     evidence_status = raw_value.strip().lower()
 
-    allowed_statuses = {"supported", "partially_supported", "not_found"}
+    allowed_statuses = {
+        "supported",
+        "partially_supported",
+        "not_found"
+    }
+
     if evidence_status not in allowed_statuses:
         raise ValueError(
             f"Invalid evidence status returned by LLM: {evidence_status}"
@@ -161,7 +170,6 @@ def execute_task(
 
         evidence_count = len(documents)
 
-        # Preserve the existing LangChain Document format.
         context_parts = []
 
         for index, doc in enumerate(documents, start=1):
@@ -221,7 +229,6 @@ Content:
         }
 
     retrieved_context = "\n\n".join(context_parts)
-
     previous_context = "\n\n".join(previous_results)
 
     criteria_context = (
@@ -304,7 +311,6 @@ def order_tasks_by_dependencies(
 ) -> list[TaskDefinition]:
     """
     Return tasks in dependency-safe execution order.
-
     Uses a topological sorting approach.
     """
 
@@ -326,7 +332,6 @@ def order_tasks_by_dependencies(
     }
 
     for task in tasks:
-
         for dependency in task.dependencies:
 
             if dependency not in task_map:
@@ -363,7 +368,6 @@ def order_tasks_by_dependencies(
             in_degree[dependent_id] -= 1
 
             if in_degree[dependent_id] == 0:
-
                 ready_tasks.append(dependent_id)
 
                 ready_tasks.sort(
@@ -399,17 +403,12 @@ def execute_tasks(goal: str) -> list:
     ordered_tasks = order_tasks_by_dependencies(tasks)
 
     # Step 3: Initialize RAG resources only once.
-    # Lazy import prevents a circular import through src.workflows.__init__.
-    from src.workflows.agentic_rag import initialize_resources
-
+    # Use the module-level wrapper so tests can mock it.
     resources = initialize_resources()
 
     results = []
 
-    # Track execution results using planner task IDs.
     execution_status = {}
-
-    # Store successful task results as context.
     previous_results = []
 
     # Step 4: Execute tasks in dependency order.
@@ -456,7 +455,6 @@ def execute_tasks(goal: str) -> list:
             )
 
             execution_status[task_id] = "blocked"
-
             results.append(task_result)
 
             print("\nTask Result:")
@@ -485,8 +483,6 @@ def execute_tasks(goal: str) -> list:
                 result=execution["result"]
             )
 
-            # A dependency is considered satisfied only when
-            # execution completed and its evidence is supported.
             if (
                 task_result.status == "completed"
                 and task_result.evidence_status == "supported"
@@ -500,7 +496,6 @@ def execute_tasks(goal: str) -> list:
                 )
 
             else:
-
                 execution_status[task_id] = "failed"
 
         except Exception as error:

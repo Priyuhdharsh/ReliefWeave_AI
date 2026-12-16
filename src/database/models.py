@@ -1,37 +1,230 @@
 
-from sqlalchemy import Column, Integer, String, CheckConstraint
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Text,
+    DateTime,
+    CheckConstraint
+)
+from sqlalchemy.sql import func
 
 from src.database.database import Base
 
+
+# =====================================================
+# HOSPITAL MODEL
+# =====================================================
 
 class Hospital(Base):
 
     __tablename__ = "hospitals"
 
-    # Primary key: uniquely identifies each hospital
-    hospital_id = Column(Integer, primary_key=True, index=True)
+    hospital_id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
 
-    # Hospital details
-    hospital_name = Column(String(150), nullable=False)
+    hospital_name = Column(
+        String(150),
+        nullable=False
+    )
 
-    total_beds = Column(Integer, nullable=False)
+    total_beds = Column(
+        Integer,
+        nullable=False
+    )
 
-    available_beds = Column(Integer, nullable=False)
+    available_beds = Column(
+        Integer,
+        nullable=False
+    )
 
-    status = Column(String(20), nullable=False, default="AVAILABLE")
+    status = Column(
+        String(20),
+        nullable=False,
+        default="AVAILABLE"
+    )
 
-    # Database-level validation
     __table_args__ = (
+        CheckConstraint("total_beds >= 0"),
+        CheckConstraint("available_beds >= 0"),
         CheckConstraint(
-            "total_beds >= 0",
-            name="check_total_beds_positive"
+            "available_beds <= total_beds"
         ),
+    )
+
+
+# =====================================================
+# INCIDENT MODEL
+# =====================================================
+
+class Incident(Base):
+
+    __tablename__ = "incidents"
+
+    incident_id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    title = Column(
+        String(200),
+        nullable=False
+    )
+
+    description = Column(
+        Text,
+        nullable=False
+    )
+
+    location = Column(
+        String(200),
+        nullable=False
+    )
+
+    severity = Column(
+        String(20),
+        nullable=False,
+        default="MEDIUM"
+    )
+
+    affected_people = Column(
+        Integer,
+        nullable=False,
+        default=0
+    )
+
+    status = Column(
+        String(30),
+        nullable=False,
+        default="REPORTED"
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint("affected_people >= 0"),
+    )
+
+
+# =====================================================
+# RESOURCE MODEL
+# =====================================================
+
+class Resource(Base):
+
+    __tablename__ = "resources"
+
+    resource_id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    resource_name = Column(
+        String(150),
+        nullable=False
+    )
+
+    category = Column(
+        String(100),
+        nullable=False
+    )
+
+    quantity = Column(
+        Integer,
+        nullable=False
+    )
+
+    available_quantity = Column(
+        Integer,
+        nullable=False
+    )
+
+    location = Column(
+        String(200),
+        nullable=False
+    )
+
+    status = Column(
+        String(30),
+        nullable=False,
+        default="AVAILABLE"
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint("quantity >= 0"),
+        CheckConstraint("available_quantity >= 0"),
         CheckConstraint(
-            "available_beds >= 0",
-            name="check_available_beds_positive"
+            "available_quantity <= quantity"
         ),
+    )
+
+
+# =====================================================
+# SHELTER MODEL
+# =====================================================
+
+class Shelter(Base):
+
+    __tablename__ = "shelters"
+
+    shelter_id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    shelter_name = Column(
+        String(150),
+        nullable=False
+    )
+
+    location = Column(
+        String(200),
+        nullable=False
+    )
+
+    capacity = Column(
+        Integer,
+        nullable=False
+    )
+
+    occupied_count = Column(
+        Integer,
+        nullable=False,
+        default=0
+    )
+
+    status = Column(
+        String(30),
+        nullable=False,
+        default="OPEN"
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint("capacity >= 0"),
+        CheckConstraint("occupied_count >= 0"),
         CheckConstraint(
-            "available_beds <= total_beds",
-            name="check_available_beds_not_exceed_total"
+            "occupied_count <= capacity"
         ),
     )

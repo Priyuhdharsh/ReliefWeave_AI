@@ -1,89 +1,91 @@
-
 from sqlalchemy.orm import Session
 
-from src.database.repository import (
-    get_hospital,
-    get_all_hospitals,
-    create_hospital,
-    update_available_beds
-)
+from src.database import repository
 
 
 def register_hospital(
     db: Session,
     hospital_name: str,
     total_beds: int,
-    available_beds: int
+    available_beds: int,
 ):
-    if available_beds > total_beds:
-        raise ValueError(
-            "Available beds cannot exceed total beds"
-        )
+    if total_beds < 0 or available_beds < 0:
+        raise ValueError("Bed counts cannot be negative.")
 
-    hospital = create_hospital(
+    if available_beds > total_beds:
+        raise ValueError("Available beds cannot exceed total beds.")
+
+    return repository.create_hospital(
         db=db,
         hospital_name=hospital_name,
         total_beds=total_beds,
-        available_beds=available_beds
+        available_beds=available_beds,
     )
 
-    return hospital
+
+def get_hospital_details(db: Session, hospital_id: int):
+    return repository.get_hospital(db, hospital_id)
 
 
-def get_hospital_details(
-    db: Session,
-    hospital_id: int
-):
-    return get_hospital(
-        db=db,
-        hospital_id=hospital_id
-    )
+def list_hospitals(db: Session):
+    return repository.get_all_hospitals(db)
 
 
 def update_hospital_capacity(
     db: Session,
     hospital_id: int,
-    available_beds: int
+    available_beds: int,
 ):
-    hospital = get_hospital(
-        db=db,
-        hospital_id=hospital_id
-    )
+    hospital = repository.get_hospital(db, hospital_id)
 
     if hospital is None:
         return None
 
-    if available_beds > hospital.total_beds:
-        raise ValueError(
-            "Available beds cannot exceed total beds"
-        )
+    if available_beds < 0:
+        raise ValueError("Available beds cannot be negative.")
 
-    updated_hospital = update_available_beds(
-        db=db,
-        hospital_id=hospital_id,
-        available_beds=available_beds
+    if available_beds > hospital.total_beds:
+        raise ValueError("Available beds cannot exceed total beds.")
+
+    return repository.update_available_beds(
+        db,
+        hospital_id,
+        available_beds,
     )
 
-    return updated_hospital
+
+def update_hospital(db: Session, hospital_id: int, data: dict):
+    hospital = repository.get_hospital(db, hospital_id)
+
+    if hospital is None:
+        return None
+
+    total_beds = data.get("total_beds", hospital.total_beds)
+    available_beds = data.get("available_beds", hospital.available_beds)
+
+    if total_beds < 0 or available_beds < 0:
+        raise ValueError("Bed counts cannot be negative.")
+
+    if available_beds > total_beds:
+        raise ValueError("Available beds cannot exceed total beds.")
+
+    return repository.update_hospital(db, hospital_id, data)
+
+
+def delete_hospital(db: Session, hospital_id: int):
+    return repository.delete_hospital(db, hospital_id)
 
 
 def get_hospital_summary(db: Session):
-
-    hospitals = get_all_hospitals(db)
+    hospitals = repository.get_all_hospitals(db)
 
     total_hospitals = len(hospitals)
-
-    total_beds = sum(
-        hospital.total_beds for hospital in hospitals
-    )
-
-    available_beds = sum(
-        hospital.available_beds for hospital in hospitals
-    )
+    total_beds = sum(h.total_beds for h in hospitals)
+    available_beds = sum(h.available_beds for h in hospitals)
 
     return {
         "total_hospitals": total_hospitals,
         "total_beds": total_beds,
         "available_beds": available_beds,
-        "occupied_beds": total_beds - available_beds
+        "occupied_beds": total_beds - available_beds,
     }

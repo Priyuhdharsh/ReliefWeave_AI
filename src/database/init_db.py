@@ -1,14 +1,31 @@
-from src.database.database import Base, engine
-from src.database.models import Hospital
 
-print("Registered tables:", Base.metadata.tables.keys())
-print("Database location:", engine.url.database)
+from src.database.database import Base, engine
+
+# Import all models so SQLAlchemy registers their tables.
+from src.database.models import (
+    Hospital,
+    Incident,
+    Resource,
+    Shelter
+)
+
 
 def create_tables():
+
     Base.metadata.create_all(bind=engine)
 
-    print("Tables created successfully!")
-    print("Tables:", Base.metadata.tables.keys())
+    print("Database tables created successfully!")
+
+    print(
+        "Registered tables:",
+        list(Base.metadata.tables.keys())
+    )
+
+    print(
+        "Database location:",
+        engine.url.database
+    )
+
 
 if __name__ == "__main__":
     create_tables()
