@@ -7,6 +7,8 @@ class HospitalCreateRequest(BaseModel):
     hospital_name: str
     total_beds: int = Field(gt=0)
     available_beds: int = Field(ge=0)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
 
 
 class HospitalCapacityUpdateRequest(BaseModel):
@@ -21,3 +23,5 @@ class HospitalUpdateRequest(BaseModel):
     total_beds: Optional[int] = Field(default=None, gt=0)
     available_beds: Optional[int] = Field(default=None, ge=0)
     status: Optional[str] = None
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)

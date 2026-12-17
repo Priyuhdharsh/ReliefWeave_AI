@@ -8,6 +8,8 @@ def register_hospital(
     hospital_name: str,
     total_beds: int,
     available_beds: int,
+    latitude: float | None = None,
+    longitude: float | None = None,
 ):
     if total_beds < 0 or available_beds < 0:
         raise ValueError("Bed counts cannot be negative.")
@@ -20,6 +22,8 @@ def register_hospital(
         hospital_name=hospital_name,
         total_beds=total_beds,
         available_beds=available_beds,
+        latitude=latitude,
+        longitude=longitude,
     )
 
 

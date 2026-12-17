@@ -103,6 +103,8 @@ def hospital_response(hospital):
         "total_beds": hospital.total_beds,
         "available_beds": hospital.available_beds,
         "status": hospital.status,
+        "latitude": hospital.latitude,
+        "longitude": hospital.longitude,
     }
 
 
@@ -112,6 +114,8 @@ def incident_response(incident):
         "title": incident.title,
         "description": incident.description,
         "location": incident.location,
+        "latitude": incident.latitude,
+        "longitude": incident.longitude,
         "severity": incident.severity,
         "affected_people": incident.affected_people,
         "status": incident.status,
@@ -127,6 +131,8 @@ def resource_response(resource):
         "quantity": resource.quantity,
         "available_quantity": resource.available_quantity,
         "location": resource.location,
+        "latitude": resource.latitude,
+        "longitude": resource.longitude,
         "status": resource.status,
         "created_at": resource.created_at,
     }
@@ -137,6 +143,8 @@ def shelter_response(shelter):
         "shelter_id": shelter.shelter_id,
         "shelter_name": shelter.shelter_name,
         "location": shelter.location,
+        "latitude": shelter.latitude,
+        "longitude": shelter.longitude,
         "capacity": shelter.capacity,
         "occupied_count": shelter.occupied_count,
         "status": shelter.status,
@@ -181,6 +189,8 @@ def create_hospital_endpoint(
             request.hospital_name,
             request.total_beds,
             request.available_beds,
+            request.latitude,
+            request.longitude,
         )
     except ValueError as error:
         handle_validation_error(error)

@@ -131,7 +131,9 @@ def create_hospital(
     db: Session,
     hospital_name: str,
     total_beds: int,
-    available_beds: int
+    available_beds: int,
+    latitude: float | None = None,
+    longitude: float | None = None,
 ):
 
     return _create_record(
@@ -140,7 +142,9 @@ def create_hospital(
         {
             "hospital_name": hospital_name,
             "total_beds": total_beds,
-            "available_beds": available_beds
+            "available_beds": available_beds,
+            "latitude": latitude,
+            "longitude": longitude,
         }
     )
 

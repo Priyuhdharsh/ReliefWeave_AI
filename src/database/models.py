@@ -2,6 +2,7 @@
 from sqlalchemy import (
     Column,
     Integer,
+    Float,
     String,
     Text,
     DateTime,
@@ -46,6 +47,9 @@ class Hospital(Base):
         nullable=False,
         default="AVAILABLE"
     )
+
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
 
     __table_args__ = (
         CheckConstraint("total_beds >= 0"),
@@ -109,6 +113,9 @@ class Incident(Base):
         nullable=False
     )
 
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+
     __table_args__ = (
         CheckConstraint("affected_people >= 0"),
     )
@@ -165,6 +172,9 @@ class Resource(Base):
         nullable=False
     )
 
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+
     __table_args__ = (
         CheckConstraint("quantity >= 0"),
         CheckConstraint("available_quantity >= 0"),
@@ -220,6 +230,9 @@ class Shelter(Base):
         server_default=func.now(),
         nullable=False
     )
+
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
 
     __table_args__ = (
         CheckConstraint("capacity >= 0"),
