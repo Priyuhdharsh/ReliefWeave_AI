@@ -50,7 +50,16 @@ def _add_records(layer, records, *, name_key, id_key, color, icon, detail_fields
             continue
         marker_color = color_getter(item) if color_getter else color
         title = item.get(name_key) or f"{id_key}: {item.get(id_key, 'N/A')}"
-        rows = [(label, item.get(key)) for label, key in detail_fields]
+        rows = []
+        for label, key in detail_fields:
+            if key == "available_spaces":
+                try:
+                    value = max(0, int(item.get("capacity") or 0) - int(item.get("occupied_count") or 0))
+                except (TypeError, ValueError):
+                    value = "—"
+            else:
+                value = item.get(key)
+            rows.append((label, value))
         rows.insert(0, ("Location", item.get("location")))
         folium.Marker(
             location=coords,
@@ -118,7 +127,7 @@ def render_chennai_map(*, incidents, resources, hospitals, shelters, height=430)
             occupied = int(item.get("occupied_count") or 0)
         except (TypeError, ValueError):
             return "blue"
-        if status not in ("OPEN", "AVAILABLE", "ACTIVE"):
+        if status in ("CLOSED", "INACTIVE", "TEMPORARILY_CLOSED"):
             return "gray"
         if capacity > 0 and occupied >= capacity:
             return "red"
@@ -154,7 +163,7 @@ def render_chennai_map(*, incidents, resources, hospitals, shelters, height=430)
         shelter_layer, shelters, name_key="shelter_name", id_key="shelter_id",
         color="green", icon="home",
         detail_fields=[("Capacity", "capacity"), ("Occupied", "occupied_count"),
-                       ("Status", "status")],
+                       ("Available spaces", "available_spaces"), ("Status", "status")],
         color_getter=shelter_color,
     )
 
