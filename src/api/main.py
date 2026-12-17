@@ -569,7 +569,21 @@ def coordinate_emergency(request: EmergencyRequest):
             detail=str(error),
         )
 
-    except Exception:
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        )
+
+    except Exception as error:
+        from src.agents.agent_planner import TaskPlanningError
+
+        if isinstance(error, TaskPlanningError):
+            raise HTTPException(
+                status_code=422,
+                detail=str(error),
+            )
+
         logger.exception("Emergency coordination failed")
         raise HTTPException(
             status_code=500,

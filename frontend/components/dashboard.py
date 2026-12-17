@@ -1,49 +1,105 @@
-"""Live operational dashboard."""
+"""ReliefWeave AI command-centre dashboard. Operational values come from the API."""
+from datetime import datetime
 import streamlit as st
 from frontend import api_client as api
 from frontend.api_client import APIError
 
 
-def render_dashboard(username="User", role="Stakeholder"):
-    st.title("🌍 ReliefWeave AI")
-    st.caption(f"Emergency Response Command Center · Welcome, {username}")
+def _metric(label, value, note, icon, accent):
+    st.markdown(f"""<div class="rw-metric" style="--accent:{accent}">
+      <div class="rw-metric-top"><span>{icon} &nbsp;{label}</span><i></i></div>
+      <div class="rw-metric-value">{value}</div><div class="rw-metric-note">{note}</div></div>""", unsafe_allow_html=True)
 
+
+def _panel_title(icon, title, trailing=""):
+    st.markdown(f"<div class='rw-panel-title'><span>{icon} &nbsp;{title}</span><small>{trailing}</small></div>", unsafe_allow_html=True)
+
+
+def render_dashboard(username="Coordinator", role="Coordinator"):
     try:
-        hospital = api.get("/hospitals/summary") or {}
-        incidents = api.get("/incidents") or []
-        resources = api.get("/resources") or []
-        shelters = api.get("/shelters") or []
+        summary = api.get('/hospitals/summary') or {}
+        incidents = api.get('/incidents') or []
+        resources = api.get('/resources') or []
+        hospitals = api.get('/hospitals') or []
+        shelters = api.get('/shelters') or []
     except APIError as error:
-        st.error(f"Dashboard data could not be loaded ({error.status_code}): {error.message}")
+        st.error(f"Could not load command-centre data ({error.status_code}): {error.message}")
         return
 
+    active = [x for x in incidents if str(x.get('status', '')).upper() not in ('RESOLVED', 'CLOSED')]
+    affected = sum(int(x.get('affected_people') or 0) for x in incidents)
+    beds = int(summary.get('available_beds') or 0)
+    shelter_open = [x for x in shelters if str(x.get('status', 'OPEN')).upper() == 'OPEN']
+    resources_available = sum(int(x.get('available_quantity') or 0) for x in resources)
+    resources_total = sum(int(x.get('quantity') or 0) for x in resources)
+
+    st.markdown("""<div class="rw-command-head"><div><div class="rw-eyebrow">EMERGENCY OPERATIONS / CHENNAI REGION</div>
+      <div class="rw-command-title">Flood Response Command Center</div><div class="rw-subtitle">Real-time incident intelligence, resource allocation and AI-assisted coordination.</div></div>
+      <div class="rw-head-right"><span class="rw-alert-pill"><b></b> ACTIVE DISASTER · FLOOD</span><span class="rw-head-date">""" + datetime.now().strftime('%d %b %Y · %I:%M %p') + f"</span><span class='rw-user-pill'>◉ {username} · {role}</span></div></div>", unsafe_allow_html=True)
+
+    st.markdown("<div class='rw-section-heading'>Situation overview <span>LIVE OPERATIONAL RECORDS</span></div>", unsafe_allow_html=True)
+    cols = st.columns(6, gap="small")
     metrics = [
-        ("Hospitals", hospital.get("total_hospitals", 0)),
-        ("Available beds", hospital.get("available_beds", 0)),
-        ("Active incidents", sum(1 for item in incidents if str(item.get("status", "")).upper() not in ("RESOLVED", "CLOSED"))),
-        ("Resources", len(resources)),
-        ("Shelters", len(shelters)),
+        ("Active incidents", f"{len(active):,}", f"{len(incidents)} total registered", "🚨", "#ff6688"),
+        ("People affected", f"{affected:,}", "From incident records", "👥", "#37d6ae"),
+        ("Available beds", f"{beds:,}", f"Across {summary.get('total_hospitals', len(hospitals))} hospitals", "🏥", "#51b9ef"),
+        ("Active shelters", f"{len(shelter_open):,}", f"{len(shelters)} total registered", "🏠", "#b28aff"),
+        ("Resources available", f"{resources_available:,}", f"Of {resources_total:,} registered units", "📦", "#f5b85e"),
+        ("Weather intelligence", "Offline", "Live weather feed not configured", "🌧️", "#7c91b8"),
     ]
-    cols = st.columns(len(metrics))
-    for col, (label, value) in zip(cols, metrics):
-        col.metric(label, value)
+    for col, item in zip(cols, metrics):
+        with col: _metric(*item)
 
-    left, right = st.columns(2)
+    st.markdown("<div class='rw-section-heading'>Command workspace <span>COORDINATION & SITUATIONAL AWARENESS</span></div>", unsafe_allow_html=True)
+    left, right = st.columns([1.18, 1], gap="medium")
     with left:
-        st.subheader("Recent incidents")
-        if incidents:
-            st.dataframe(incidents[:5], use_container_width=True, hide_index=True)
-        else:
-            st.info("No incidents reported.")
+        with st.container(border=True):
+            _panel_title("✦", "AI emergency assistant", "COORDINATION WORKFLOW")
+            st.markdown("<div class='rw-assistant-copy'>Describe an emergency objective and let ReliefWeave analyse the request, retrieve relevant knowledge and return a validated response.</div>", unsafe_allow_html=True)
+            with st.form("dashboard_quick_ai", clear_on_submit=True):
+                prompt = st.text_area("Emergency objective", placeholder="e.g. Assess flood reports in North Chennai and identify available shelter and medical support…", height=88, label_visibility="collapsed")
+                ask = st.form_submit_button("✦  Open AI coordination", use_container_width=True, type="primary")
+            if ask:
+                if len(prompt.strip()) < 10: st.warning("Please enter a more detailed emergency objective.")
+                else:
+                    st.session_state.ai_pending_message = prompt.strip()
+                    # app.main() applies this before creating the keyed sidebar radio.
+                    # Never mutate navigation_radio_* after its widget is instantiated.
+                    st.session_state.pending_navigation = "AI Assistant"
+                    st.rerun()
+            st.markdown("<div class='rw-inline-stats'><span>● Authenticated API</span><span>● Agentic workflow endpoint</span><span>◌ Live agent trace unavailable</span></div>", unsafe_allow_html=True)
+        with st.container(border=True):
+            _panel_title("◈", "Latest incidents", f"{len(active)} OPEN / ACTIVE")
+            if active:
+                for incident in sorted(active, key=lambda x: str(x.get('severity', '')).upper() == 'CRITICAL', reverse=True)[:4]:
+                    severity = str(incident.get('severity', 'UNKNOWN')).upper()
+                    css = 'critical' if severity in ('CRITICAL', 'HIGH') else 'moderate'
+                    st.markdown(f"<div class='rw-incident-row'><div><b>{incident.get('title','Untitled incident')}</b><small>⌖ {incident.get('location','Location not specified')} · {int(incident.get('affected_people') or 0):,} people affected</small></div><span class='rw-severity {css}'>{severity}</span></div>", unsafe_allow_html=True)
+            else:
+                st.markdown("<div class='rw-empty-state'>✓ No active incidents in connected operational records.</div>", unsafe_allow_html=True)
     with right:
-        st.subheader("Resource availability")
-        if resources:
-            st.dataframe(resources[:5], use_container_width=True, hide_index=True)
-        else:
-            st.info("No resources registered.")
+        with st.container(border=True):
+            _panel_title("⌖", "Chennai incident map", "BASE MAP · ENHANCEMENT MILESTONE 2")
+            st.markdown("""<div class='rw-map-preview'><div class='rw-map-grid'></div><div class='rw-map-label rw-map-chennai'>CHENNAI</div><div class='rw-map-coast'></div><div class='rw-map-note'><b>Geospatial intelligence pending</b><br/>Live flood polygons, risk zones and verified facility coordinates will be connected in Milestone 2.</div><div class='rw-map-legend'><span><i style='background:#fa647e'></i> High risk</span><span><i style='background:#f6bd58'></i> Medium</span><span><i style='background:#4bd6ae'></i> Low risk</span></div></div>""", unsafe_allow_html=True)
+        with st.container(border=True):
+            _panel_title("◉", "Agent execution", "WORKFLOW COMPONENTS")
+            agent_items = [("Supervisor / planner", "Goal analysis and task planning"), ("Retrieval agent", "Knowledge retrieval and evidence"), ("Response validator", "Grounding and response checks")]
+            for name, desc in agent_items:
+                st.markdown(f"<div class='rw-agent-line'><span class='rw-agent-icon'>✧</span><div><b>{name}</b><small>{desc}</small></div><span class='rw-not-connected'>TRACE OFF</span></div>", unsafe_allow_html=True)
 
-    st.subheader("Shelter overview")
-    if shelters:
-        st.dataframe(shelters[:5], use_container_width=True, hide_index=True)
-    else:
-        st.info("No shelters registered.")
+    st.markdown("<div class='rw-section-heading'>Intelligence systems <span>IMPLEMENTATION VISIBILITY</span></div>", unsafe_allow_html=True)
+    c1, c2, c3 = st.columns(3, gap="medium")
+    with c1, st.container(border=True):
+        _panel_title("⟡", "RAG pipeline", "6 STAGES")
+        stages = ["Query understanding", "Query decomposition", "Hybrid retrieval · BM25 + FAISS", "Reranking & context distillation", "Evidence & citation generation", "Response validation"]
+        for i, stage in enumerate(stages, 1): st.markdown(f"<div class='rw-stage'><b>{i:02}</b><span>{stage}</span><i>Configured component</i></div>", unsafe_allow_html=True)
+    with c2, st.container(border=True):
+        _panel_title("⌘", "MCP tool gateway", "CONNECTION HEALTH")
+        st.markdown("<div class='rw-system-summary'>MCP implementation is present in the project. Live server health and tool-call telemetry are not currently exposed by the API.</div>", unsafe_allow_html=True)
+        for tool in ["Knowledge search", "Resource lookup", "Hospital lookup"]: st.markdown(f"<div class='rw-tool-row'><span>◇ &nbsp;{tool}</span><b>NOT VERIFIED</b></div>", unsafe_allow_html=True)
+    with c3, st.container(border=True):
+        _panel_title("◎", "RAGAS evaluation", "QUALITY METRICS")
+        st.markdown("<div class='rw-system-summary'>Evaluation screens are ready for connected evaluation runs. No live RAGAS score endpoint is available yet.</div>", unsafe_allow_html=True)
+        for metric in ["Faithfulness", "Answer relevancy", "Context precision", "Context recall"]: st.markdown(f"<div class='rw-eval-row'><span>{metric}</span><b>—</b></div>", unsafe_allow_html=True)
+
+    st.caption("Operational metrics above are calculated from authenticated API records. Weather, geospatial risk layers, agent traces, MCP health and RAGAS scores are not fabricated; integrations are explicitly marked unavailable until connected.")

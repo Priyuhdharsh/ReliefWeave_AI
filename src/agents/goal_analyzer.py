@@ -272,6 +272,45 @@ def analyze_goal(
 
         result = _build_analysis(goal, extraction)
 
+        # For recognizable emergency-response requests, avoid blocking
+        # execution merely because the model asks the user to choose a
+        # time range or a standard operational approach. Use a safe,
+        # explicit default and retain the assumption in the analysis.
+        emergency_terms = {
+            "flood", "flooding", "rain", "cyclone", "storm", "waterlogging",
+            "hospital", "bed", "beds", "shelter", "shelters", "ambulance",
+            "rescue", "incident", "disaster", "relief", "food", "water",
+            "medicine", "medical", "evacuation", "evacuate", "casualty",
+            "resource", "resources"
+        }
+        goal_terms = set(re.findall(r"[a-zA-Z]+", goal.casefold()))
+        has_emergency_intent = bool(goal_terms & emergency_terms)
+        if (
+            result.clarification_needed
+            and has_emergency_intent
+            and result.requirements
+        ):
+            question = (result.clarification_question or "").casefold()
+            routine_choice_terms = (
+                "real-time", "historical", "forecast", "time range",
+                "time period", "which type", "what type", "format",
+                "approach", "collect, analyze"
+            )
+            if any(term in question for term in routine_choice_terms):
+                assumption = (
+                    "Proceeding with the latest available information "
+                    "and the standard emergency-response approach unless "
+                    "the user specifies otherwise."
+                )
+                result.clarification_needed = False
+                result.clarification_question = None
+                if assumption not in result.assumptions:
+                    result.assumptions.append(assumption)
+                logger.info(
+                    "Routine clarification suppressed for a clear "
+                    "emergency-response goal; using a safe default."
+                )
+
         logger.info(
             "Goal analysis completed. Requirements extracted: %d",
             result.total_requirements

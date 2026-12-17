@@ -30,7 +30,11 @@ def _request(method, path, *, authenticated=True, **kwargs):
             method,
             f"{api_base_url()}{path}",
             headers=headers,
-            timeout=kwargs.pop("timeout", 20),
+            timeout=kwargs.pop(
+                "timeout",
+                int(os.getenv("RW_API_TIMEOUT_SECONDS", "180"))
+                if path == "/emergency/coordinate" else 30,
+            ),
             **kwargs,
         )
     except requests.exceptions.ConnectionError as exc:
@@ -100,6 +104,8 @@ def get(path, params=None):
 
 
 def post(path, payload):
+    # Agentic coordination can take longer than CRUD requests while models load
+    # or retrieval/reranking runs. Keep the timeout configurable via environment.
     return _request("POST", path, json=payload)
 
 
