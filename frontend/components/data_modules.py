@@ -1,4 +1,3 @@
-
 """Reusable data pages for incidents, resources and shelters."""
 
 import streamlit as st
@@ -15,9 +14,11 @@ MODULES = {
             ("title", "Title", "text"),
             ("description", "Description", "text"),
             ("location", "Location", "text"),
+            ("latitude", "Latitude", "latitude"),
+            ("longitude", "Longitude", "longitude"),
             ("severity", "Severity", "select", ["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
             ("affected_people", "Affected people", "int"),
-            ("status", "Status", "select", ["REPORTED", "IN_PROGRESS", "RESOLVED"]),
+            ("status", "Status", "select", ["REPORTED", "VERIFIED", "IN_PROGRESS", "RESOLVED"]),
         ],
     },
     "Resources": {
@@ -85,11 +86,10 @@ def _field_input(
         if not coordinates_enabled:
             return None
 
-        if kind == "latitude":
-            minimum, maximum = -90.0, 90.0
-        else:
-            minimum, maximum = -180.0, 180.0
-
+        minimum, maximum = (
+            (-90.0, 90.0) if kind == "latitude"
+            else (-180.0, 180.0)
+        )
         default = float(value) if value is not None else 0.0
 
         return st.number_input(
@@ -108,7 +108,7 @@ def _field_input(
     )
 
 
-def _validate_coordinates(values):
+def _validate_coordinates(values, entity_name):
     latitude = values.get("latitude")
     longitude = values.get("longitude")
 
@@ -118,12 +118,31 @@ def _validate_coordinates(values):
 
     if latitude is not None and latitude == 0 and longitude == 0:
         st.error(
-            "(0, 0) is not accepted. "
-            "Enter the shelter's verified coordinates."
+            f"(0, 0) is not accepted. Enter {entity_name}'s verified coordinates."
         )
         return False
 
     return True
+
+
+def _coordinates_toggle(page, mode, selected_id=None, has_coordinates=False):
+    """Render coordinate toggle outside the form so Streamlit reruns immediately."""
+    if page not in ("Incidents", "Shelters"):
+        return False
+
+    if mode == "create":
+        key = f"create_{page}_coordinates_enabled"
+        label = "Add verified map coordinates"
+    else:
+        key = f"update_{page}_{selected_id}_coordinates_enabled"
+        label = "Set verified map coordinates"
+
+    return st.checkbox(
+        label,
+        value=has_coordinates,
+        key=key,
+        help="Enable this only when the location coordinates have been verified.",
+    )
 
 
 def render_data_module(page, role):
@@ -143,36 +162,21 @@ def render_data_module(page, role):
     else:
         st.info(f"No {page.lower()} records are currently available.")
 
-    can_write = role == "Coordinator"
-
-    if not can_write:
+    if role != "Coordinator":
         st.caption("Your role has read-only access to this module.")
         return
 
     st.divider()
+    entity_name = page[:-1] if page != "Resources" else "Resource"
 
     # CREATE
-    create_label = page[:-1] if page != "Resources" else "Resource"
-
-    with st.expander(f"Create {create_label}", expanded=False):
-
-        create_coordinates = False
-
-        # IMPORTANT: Checkbox is outside st.form.
-        # This allows Streamlit to rerun immediately.
-        if page == "Shelters":
-            create_coordinates = st.checkbox(
-                "Add verified map coordinates",
-                value=False,
-                key="create_Shelters_coordinates_enabled",
-            )
+    with st.expander(f"Create {entity_name}", expanded=False):
+        create_coordinates = _coordinates_toggle(page, "create")
 
         with st.form(f"create_{page.lower()}_form"):
             values = {}
-
             for item in config["fields"]:
                 field, label, kind, *extra = item
-
                 values[field] = _field_input(
                     field,
                     label,
@@ -182,70 +186,52 @@ def render_data_module(page, role):
                     coordinates_enabled=create_coordinates,
                 )
 
-            submitted = st.form_submit_button(
-                "Create",
-                type="primary",
-            )
+            submitted = st.form_submit_button("Create", type="primary")
 
         if submitted:
-            if page == "Shelters" and not _validate_coordinates(values):
-                return
+            if page in ("Incidents", "Shelters"):
+                if not _validate_coordinates(values, entity_name.lower()):
+                    return
 
             try:
                 api.post(config["path"], values)
-                st.success(f"{create_label} created successfully.")
+                st.success(f"{entity_name} created successfully.")
                 st.rerun()
-
             except APIError as error:
-                st.error(
-                    f"API error ({error.status_code}): {error.message}"
-                )
+                st.error(f"API error ({error.status_code}): {error.message}")
 
     if not records:
         return
 
     # SELECT RECORD
-    record_ids = [
-        record[config["id"]]
-        for record in records
-    ]
-
+    record_ids = [record[config["id"]] for record in records]
     selected_id = st.selectbox(
-        f"Select {create_label} to manage",
+        f"Select {entity_name} to manage",
         record_ids,
         key=f"manage_{page}",
     )
-
     selected = next(
-        record
-        for record in records
+        record for record in records
         if record[config["id"]] == selected_id
     )
 
     # UPDATE
-    with st.expander(f"Update selected {create_label}", expanded=False):
-
-        update_coordinates = False
-
+    with st.expander(f"Update selected {entity_name}", expanded=False):
         has_coordinates = (
             selected.get("latitude") is not None
             and selected.get("longitude") is not None
         )
-
-        # IMPORTANT: Checkbox is outside st.form.
-        if page == "Shelters":
-            update_coordinates = st.checkbox(
-                "Set verified map coordinates",
-                value=has_coordinates,
-                key=f"update_{page}_{selected_id}_coordinates_enabled",
-            )
+        update_coordinates = _coordinates_toggle(
+            page,
+            "update",
+            selected_id=selected_id,
+            has_coordinates=has_coordinates,
+        )
 
         with st.form(f"update_{page.lower()}_form"):
             updates = {}
-
             for item in config["fields"]:
                 field, label, kind, *extra = item
-
                 updates[field] = _field_input(
                     field,
                     label,
@@ -256,38 +242,27 @@ def render_data_module(page, role):
                     coordinates_enabled=update_coordinates,
                 )
 
-            submitted = st.form_submit_button(
-                "Save changes",
-                type="primary",
-            )
+            submitted = st.form_submit_button("Save changes", type="primary")
 
         if submitted:
-            if page == "Shelters" and not _validate_coordinates(updates):
-                return
+            if page in ("Incidents", "Shelters"):
+                if not _validate_coordinates(updates, entity_name.lower()):
+                    return
 
             try:
-                api.patch(
-                    f"{config['path']}/{selected_id}",
-                    updates,
-                )
-
-                st.success(f"{create_label} updated successfully.")
+                api.patch(f"{config['path']}/{selected_id}", updates)
+                st.success(f"{entity_name} updated successfully.")
                 st.rerun()
-
             except APIError as error:
-                st.error(
-                    f"API error ({error.status_code}): {error.message}"
-                )
+                st.error(f"API error ({error.status_code}): {error.message}")
 
     # DELETE
-    with st.expander(f"Delete selected {create_label}", expanded=False):
+    with st.expander(f"Delete selected {entity_name}", expanded=False):
         st.warning("Deletion is permanent.")
-
         confirm = st.checkbox(
             "I understand and want to delete this record.",
             key=f"confirm_delete_{page}_{selected_id}",
         )
-
         if st.button(
             "Delete record",
             disabled=not confirm,
@@ -295,10 +270,7 @@ def render_data_module(page, role):
         ):
             try:
                 api.delete(f"{config['path']}/{selected_id}")
-                st.success(f"{create_label} deleted successfully.")
+                st.success(f"{entity_name} deleted successfully.")
                 st.rerun()
-
             except APIError as error:
-                st.error(
-                    f"API error ({error.status_code}): {error.message}"
-                )
+                st.error(f"API error ({error.status_code}): {error.message}")
