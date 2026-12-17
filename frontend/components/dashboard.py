@@ -79,8 +79,15 @@ def render_dashboard(username="Coordinator", role="Coordinator"):
                 st.markdown("<div class='rw-empty-state'>✓ No active incidents in connected operational records.</div>", unsafe_allow_html=True)
     with right:
         with st.container(border=True):
-            _panel_title("⌖", "Chennai incident map", "BASE MAP · ENHANCEMENT MILESTONE 2")
-            st.markdown("""<div class='rw-map-preview'><div class='rw-map-grid'></div><div class='rw-map-label rw-map-chennai'>CHENNAI</div><div class='rw-map-coast'></div><div class='rw-map-note'><b>Geospatial intelligence pending</b><br/>Live flood polygons, risk zones and verified facility coordinates will be connected in Milestone 2.</div><div class='rw-map-legend'><span><i style='background:#fa647e'></i> High risk</span><span><i style='background:#f6bd58'></i> Medium</span><span><i style='background:#4bd6ae'></i> Low risk</span></div></div>""", unsafe_allow_html=True)
+            _panel_title("⌖", "Chennai incident map", "INTERACTIVE MAP · MILESTONE 2")
+            from frontend.components.incident_map import render_chennai_map
+            render_chennai_map(
+                incidents=incidents,
+                resources=resources,
+                hospitals=hospitals,
+                shelters=shelters,
+                height=430,
+            )
         with st.container(border=True):
             _panel_title("◉", "Agent execution", "WORKFLOW COMPONENTS")
             agent_items = [("Supervisor / planner", "Goal analysis and task planning"), ("Retrieval agent", "Knowledge retrieval and evidence"), ("Response validator", "Grounding and response checks")]
