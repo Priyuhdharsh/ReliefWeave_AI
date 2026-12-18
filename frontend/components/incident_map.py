@@ -131,7 +131,7 @@ def _add_records(
     return plotted, missing
 
 
-def render_chennai_map(*, incidents, resources, hospitals, shelters, height=430):
+def render_chennai_map(*, incidents, resources, hospitals, shelters, weather=None, flood_zones=None, height=430):
     """Render the interactive map in the existing right-hand dashboard column."""
     fmap = folium.Map(
         location=CHENNAI_CENTER,
@@ -145,6 +145,7 @@ def render_chennai_map(*, incidents, resources, hospitals, shelters, height=430)
     resource_layer = folium.FeatureGroup(name="Resources", show=True)
     hospital_layer = folium.FeatureGroup(name="Hospitals", show=True)
     shelter_layer = folium.FeatureGroup(name="Shelters", show=True)
+    weather_layer = folium.FeatureGroup(name="Live weather", show=bool(weather))
 
     incident_count = 0
     incident_missing = 0
@@ -240,11 +241,50 @@ def render_chennai_map(*, incidents, resources, hospitals, shelters, height=430)
         color_getter=shelter_color,
     )
 
+    if weather:
+        weather_popup = _popup("Chennai live weather", [
+            ("Condition", weather.get("condition")),
+            ("Temperature", f"{weather.get('temperature_c')} °C"),
+            ("Humidity", f"{weather.get('humidity_pct')}%"),
+            ("Precipitation", f"{weather.get('precipitation_mm')} mm"),
+            ("Wind", f"{weather.get('wind_kmh')} km/h"),
+            ("Observed", weather.get("observed_at")),
+            ("Source", weather.get("source")),
+            ("Flood risk", "Not assessed from weather alone"),
+        ])
+        folium.Marker(
+            location=CHENNAI_CENTER,
+            tooltip="Chennai live weather",
+            popup=weather_popup,
+            icon=folium.Icon(color="cadetblue", icon="cloud", prefix="fa"),
+        ).add_to(weather_layer)
+
+    if flood_zones and flood_zones.get("features"):
+        def flood_style(_feature):
+            return {
+                "color": "#38bdf8",
+                "weight": 2,
+                "fillColor": "#0ea5e9",
+                "fillOpacity": 0.22,
+            }
+        folium.GeoJson(
+            flood_zones,
+            name="Configured flood zones",
+            style_function=flood_style,
+            tooltip=folium.GeoJsonTooltip(
+                fields=[key for key in ("name", "zone_name", "risk_level", "source")
+                        if key in (flood_zones["features"][0].get("properties") or {})],
+                aliases=["Name", "Zone", "Risk level", "Source"][:len([key for key in ("name", "zone_name", "risk_level", "source") if key in (flood_zones["features"][0].get("properties") or {})])],
+                localize=True,
+            ) if any(key in (flood_zones["features"][0].get("properties") or {}) for key in ("name", "zone_name", "risk_level", "source")) else None,
+        ).add_to(fmap)
+
     for layer in (
         incident_layer,
         resource_layer,
         hospital_layer,
         shelter_layer,
+        weather_layer,
     ):
         layer.add_to(fmap)
 

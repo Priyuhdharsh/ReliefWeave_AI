@@ -3,12 +3,21 @@ from datetime import datetime
 import streamlit as st
 from frontend import api_client as api
 from frontend.api_client import APIError
+from frontend.components.weather_service import get_chennai_weather
 
 
 def _metric(label, value, note, icon, accent):
     st.markdown(f"""<div class="rw-metric" style="--accent:{accent}">
       <div class="rw-metric-top"><span>{icon} &nbsp;{label}</span><i></i></div>
       <div class="rw-metric-value">{value}</div><div class="rw-metric-note">{note}</div></div>""", unsafe_allow_html=True)
+
+
+def _weather_metric(label, value, unit, icon):
+    """Compact responsive weather tile; avoids Streamlit metric-value clipping."""
+    st.markdown(f"""<div class='rw-weather-metric'>
+      <div class='rw-weather-label'>{icon} {label}</div>
+      <div class='rw-weather-value'>{value}<span>{unit}</span></div>
+    </div>""", unsafe_allow_html=True)
 
 
 def _panel_title(icon, title, trailing=""):
@@ -25,6 +34,13 @@ def render_dashboard(username="Coordinator", role="Coordinator"):
     except APIError as error:
         st.error(f"Could not load command-centre data ({error.status_code}): {error.message}")
         return
+
+    try:
+        weather = get_chennai_weather()
+        weather_error = None
+    except RuntimeError as error:
+        weather = None
+        weather_error = str(error)
 
     active = [x for x in incidents if str(x.get('status', '')).upper() not in ('RESOLVED', 'CLOSED')]
     affected = sum(int(x.get('affected_people') or 0) for x in incidents)
@@ -45,7 +61,7 @@ def render_dashboard(username="Coordinator", role="Coordinator"):
         ("Available beds", f"{beds:,}", f"Across {summary.get('total_hospitals', len(hospitals))} hospitals", "🏥", "#51b9ef"),
         ("Active shelters", f"{len(shelter_open):,}", f"{len(shelters)} total registered", "🏠", "#b28aff"),
         ("Resources available", f"{resources_available:,}", f"Of {resources_total:,} registered units", "📦", "#f5b85e"),
-        ("Weather intelligence", "Offline", "Live weather feed not configured", "🌧️", "#7c91b8"),
+        ("Weather intelligence", f"{weather['temperature_c']:.1f}°C" if weather else "Offline", f"{weather['condition']} · Rain {weather['precipitation_mm']:.1f} mm" if weather else "Live feed unavailable", "🌧️", "#7c91b8"),
     ]
     for col, item in zip(cols, metrics):
         with col: _metric(*item)
@@ -81,13 +97,37 @@ def render_dashboard(username="Coordinator", role="Coordinator"):
         with st.container(border=True):
             _panel_title("⌖", "Chennai incident map", "INTERACTIVE MAP · MILESTONE 2")
             from frontend.components.incident_map import render_chennai_map
+            from frontend.components.flood_risk import load_flood_zones
+
+            flood_zones, flood_zone_status = load_flood_zones()
             render_chennai_map(
                 incidents=incidents,
                 resources=resources,
                 hospitals=hospitals,
                 shelters=shelters,
-                height=430,
+                weather=weather,
+                flood_zones=flood_zones,
+                height=410,
             )
+            st.markdown("""<style>
+            .rw-metric-value{font-size:clamp(.92rem,1.25vw,1.28rem)!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+            .rw-weather-metric{min-width:0;min-height:82px;padding:11px 9px;border:1px solid #2b3a56;border-radius:13px;background:linear-gradient(145deg,#17233b,#111a2d);}
+            .rw-weather-label{font-size:clamp(.62rem,.75vw,.76rem);color:#a9b8d2;font-weight:650;line-height:1.3;min-height:25px;overflow-wrap:anywhere}
+            .rw-weather-value{font-size:clamp(1rem,1.35vw,1.42rem);font-weight:800;line-height:1.25;color:#f5f7ff;margin-top:7px;white-space:normal;overflow-wrap:anywhere;}
+            .rw-weather-value span{font-size:.68em;color:#a9b8d2;font-weight:650;margin-left:2px;}
+            </style>""", unsafe_allow_html=True)
+            st.markdown("<div style='font-weight:750;margin:12px 0 7px;color:#dbe7ff'>Live Chennai weather</div>", unsafe_allow_html=True)
+            if weather:
+                wx1, wx2, wx3, wx4 = st.columns(4, gap="small")
+                with wx1: _weather_metric("Temperature", f"{weather['temperature_c']:.1f}", "°C", "🌡️")
+                with wx2: _weather_metric("Humidity", str(weather['humidity_pct']), "%", "💧")
+                with wx3: _weather_metric("Rainfall", f"{weather['precipitation_mm']:.1f}", "mm", "🌧️")
+                with wx4: _weather_metric("Wind", f"{weather['wind_kmh']:.1f}", "km/h", "💨")
+                st.caption(f"{weather['condition']} · Source: {weather['source']} · Observed: {weather['observed_at']} ({weather['timezone']}) · Fetched: {weather['fetched_at']}")
+                st.info("Flood risk: Not assessed from current weather alone. A verified flood-zone dataset and additional hydrological evidence are required.")
+            else:
+                st.warning(weather_error or "Live weather is unavailable.")
+            st.caption(f"Flood-zone intelligence: {flood_zone_status}")
         with st.container(border=True):
             _panel_title("◉", "Agent execution", "WORKFLOW COMPONENTS")
             agent_items = [("Supervisor / planner", "Goal analysis and task planning"), ("Retrieval agent", "Knowledge retrieval and evidence"), ("Response validator", "Grounding and response checks")]
@@ -109,4 +149,4 @@ def render_dashboard(username="Coordinator", role="Coordinator"):
         st.markdown("<div class='rw-system-summary'>Evaluation screens are ready for connected evaluation runs. No live RAGAS score endpoint is available yet.</div>", unsafe_allow_html=True)
         for metric in ["Faithfulness", "Answer relevancy", "Context precision", "Context recall"]: st.markdown(f"<div class='rw-eval-row'><span>{metric}</span><b>—</b></div>", unsafe_allow_html=True)
 
-    st.caption("Operational metrics above are calculated from authenticated API records. Weather, geospatial risk layers, agent traces, MCP health and RAGAS scores are not fabricated; integrations are explicitly marked unavailable until connected.")
+    st.caption("Operational metrics above are calculated from authenticated API records. Weather is fetched live from Open-Meteo and is displayed separately from incident records. Flood risk is not inferred from weather alone. Geospatial risk layers, agent traces, MCP health and RAGAS scores are not fabricated; integrations are explicitly marked unavailable until connected.")
