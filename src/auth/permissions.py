@@ -40,6 +40,7 @@ ROLE_PERMISSIONS = {
         "evidence:write",
         "evidence:analyze",
         "evidence:delete",
+        "evidence:index",
     },
     "Hospital": {
         "dashboard:read",

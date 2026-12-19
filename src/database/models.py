@@ -7,6 +7,7 @@ from sqlalchemy import (
     Text,
     DateTime,
     ForeignKey,
+    LargeBinary,
     CheckConstraint
 )
 from sqlalchemy.sql import func
@@ -275,6 +276,45 @@ class Attachment(Base):
     ai_summary = Column(Text, nullable=True)
     analyzed_at = Column(DateTime(timezone=True), nullable=True)
 
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+# =====================================================
+# EVIDENCE CHUNK (SEARCHABLE MULTIMODAL EVIDENCE)
+# =====================================================
+
+class EvidenceChunk(Base):
+    """One searchable piece of an approved attachment.
+
+    The text is what the AI extracted from the file (an image caption, a video
+    keyframe caption, or a page/section of a document). The embedding is stored so
+    the search index can be rebuilt without calling the embedding service again.
+    """
+
+    __tablename__ = "evidence_chunks"
+
+    chunk_id = Column(Integer, primary_key=True, index=True)
+
+    attachment_id = Column(
+        Integer,
+        ForeignKey("attachments.attachment_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    chunk_index = Column(Integer, nullable=False)
+    modality = Column(String(20), nullable=False)  # image | video | document
+    locator = Column(String(60), nullable=False)  # "image", "page 3", "t=12s", "section 2"
+    text = Column(Text, nullable=False)
+
+    embedding = Column(LargeBinary, nullable=False)  # float32 vector
+    embedding_model = Column(String(120), nullable=False)
+
+    indexed_by = Column(String(80), nullable=False)
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),
