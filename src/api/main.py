@@ -36,6 +36,7 @@ from src.services import (
     resource_service,
     shelter_service,
 )
+from src.services.agent_map_service import collect_agent_map_entities
 
 
 logger = logging.getLogger(__name__)
@@ -541,7 +542,10 @@ def delete_shelter_endpoint(
 # =====================================================
 
 @app.post("/emergency/coordinate", dependencies=[Depends(require_permission("ai:use"))])
-def coordinate_emergency(request: EmergencyRequest):
+def coordinate_emergency(
+    request: EmergencyRequest,
+    db: Session = Depends(get_db),
+):
     try:
         from src.workflows.supervisor_worker import (
             run_supervisor_worker
@@ -554,14 +558,25 @@ def coordinate_emergency(request: EmergencyRequest):
             resources=resources,
         )
 
+        validation_status = result.get("validation_status", "not_found")
+        if validation_status not in {
+            "supported", "partially_supported", "not_found"
+        }:
+            validation_status = "not_found"
+
+        map_data = collect_agent_map_entities(
+            db=db,
+            goal=result.get("goal", request.goal),
+            summary=result.get("final_response", ""),
+            evidence_status=validation_status,
+        )
+
         return {
             "goal": result.get("goal", request.goal),
             "goal_status": result.get("goal_status", "unknown"),
             "final_response": result.get("final_response", ""),
             "analysis": result.get("analysis", ""),
-            "validation_status": result.get(
-                "validation_status", "unknown"
-            ),
+            "validation_status": validation_status,
             "validation_reason": result.get(
                 "validation_reason", ""
             ),
@@ -571,13 +586,8 @@ def coordinate_emergency(request: EmergencyRequest):
             "blocked_results": result.get(
                 "blocked_results", []
             ),
+            "map_data": map_data.model_dump(),
         }
-
-    except ValueError as error:
-        raise HTTPException(
-            status_code=400,
-            detail=str(error),
-        )
 
     except ValueError as error:
         raise HTTPException(

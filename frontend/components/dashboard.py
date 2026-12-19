@@ -107,6 +107,11 @@ def render_dashboard(username="Coordinator", role="Coordinator"):
                 shelters=shelters,
                 weather=weather,
                 flood_zones=flood_zones,
+                agent_entities=(
+                    (st.session_state.get("last_coordination") or {})
+                    .get("map_data", {})
+                    .get("map_entities", [])
+                ),
                 height=410,
             )
             st.markdown("""<style>

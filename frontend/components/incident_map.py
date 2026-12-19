@@ -131,7 +131,7 @@ def _add_records(
     return plotted, missing
 
 
-def render_chennai_map(*, incidents, resources, hospitals, shelters, weather=None, flood_zones=None, height=430):
+def render_chennai_map(*, incidents, resources, hospitals, shelters, weather=None, flood_zones=None, agent_entities=None, height=430):
     """Render the interactive map in the existing right-hand dashboard column."""
     fmap = folium.Map(
         location=CHENNAI_CENTER,
@@ -241,6 +241,54 @@ def render_chennai_map(*, incidents, resources, hospitals, shelters, weather=Non
         color_getter=shelter_color,
     )
 
+    # Agent context is sourced from the latest successful /emergency/coordinate
+    # response. It is a database snapshot, not a claim that every record was
+    # individually recommended by the agent.
+    agent_layer = folium.FeatureGroup(
+        name="Agent context",
+        show=bool(agent_entities),
+    )
+    agent_count = 0
+    agent_missing = 0
+    agent_priority_colors = {
+        "CRITICAL": "#dc2626",
+        "HIGH": "#f97316",
+        "MEDIUM": "#eab308",
+        "LOW": "#22c55e",
+    }
+    for entity in agent_entities or []:
+        coords = _valid_coordinates(entity)
+        if not coords:
+            agent_missing += 1
+            continue
+
+        entity_type = str(entity.get("entity_type", "record")).replace("_", " ").title()
+        priority = str(entity.get("priority", "LOW")).upper()
+        color = agent_priority_colors.get(priority, "#8b5cf6")
+        title = entity.get("name") or f"{entity_type} {entity.get('entity_id', '')}"
+        rows = [
+            ("Entity type", entity_type),
+            ("Database ID", entity.get("entity_id")),
+            ("Status", entity.get("status")),
+            ("Priority", priority),
+            ("Evidence source", entity.get("evidence_source")),
+        ]
+        folium.CircleMarker(
+            location=coords,
+            radius=11,
+            color="#ffffff",
+            weight=2,
+            fill=True,
+            fill_color=color,
+            fill_opacity=0.95,
+            tooltip=f"Agent context · {entity_type}: {title}",
+            popup=_popup(title, rows),
+        ).add_to(agent_layer)
+        agent_count += 1
+
+    if agent_entities:
+        agent_layer.add_to(fmap)
+
     if weather:
         weather_popup = _popup("Chennai live weather", [
             ("Condition", weather.get("condition")),
@@ -291,7 +339,7 @@ def render_chennai_map(*, incidents, resources, hospitals, shelters, weather=Non
     folium.LayerControl(collapsed=False).add_to(fmap)
 
     all_points = []
-    for records in (incidents, resources, hospitals, shelters):
+    for records in (incidents, resources, hospitals, shelters, agent_entities):
         for item in records or []:
             coords = _valid_coordinates(item)
             if coords:
@@ -323,15 +371,23 @@ def render_chennai_map(*, incidents, resources, hospitals, shelters, weather=Non
         col.metric(label, count)
 
     total_plotted = sum(counts.values())
-    if total_plotted == 0:
-        st.info(
-            "Chennai base map is ready. No operational records have verified "
-            "latitude/longitude yet, so no markers are plotted."
-        )
-    elif missing:
+    if agent_entities:
         st.caption(
-            f"{total_plotted} locations plotted. {missing} records hidden "
-            "because their coordinates are missing or invalid."
+            f"Agent context overlay: {agent_count} database-backed records plotted"
+            + (f"; {agent_missing} hidden due to missing/invalid coordinates." if agent_missing else ".")
         )
-    else:
-        st.caption(f"Showing {total_plotted} records with valid coordinates.")
+    if total_plotted == 0 and not agent_count:
+        st.info(
+            "Chennai base map is ready. No operational or agent-context records "
+            "have verified latitude/longitude, so no markers are plotted."
+        )
+    elif total_plotted:
+        if missing:
+            st.caption(
+                f"{total_plotted} operational locations plotted. {missing} records hidden "
+                "because their coordinates are missing or invalid."
+            )
+        else:
+            st.caption(
+                f"Showing {total_plotted} operational records with valid coordinates."
+            )

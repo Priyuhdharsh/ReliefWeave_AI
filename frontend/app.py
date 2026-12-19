@@ -28,8 +28,11 @@ html,body,[class*="css"]{font-family:'DM Sans',sans-serif;color:var(--text)}
 .stApp{background:radial-gradient(ellipse at 75% 0%,#1b2040 0%,#0b1223 42%,#080d1b 100%)}
 .block-container{padding-top:.75rem;padding-bottom:2rem;max-width:1600px}
 /* Remove Streamlit's reserved top chrome so the product header is not pushed down or clipped. */
-header[data-testid='stHeader'],[data-testid='stToolbar'],#MainMenu,footer{display:none!important;height:0!important;visibility:hidden!important}
+header[data-testid='stHeader']{display:flex!important;visibility:visible!important;background:transparent!important;height:2.5rem!important}
+[data-testid='stToolbar'],#MainMenu,footer{visibility:hidden!important;height:0!important}
 [data-testid='stAppViewContainer']>.main{padding-top:0!important}
+button[kind='header']{visibility:visible!important}
+[data-testid='stSidebarCollapsedControl']{visibility:visible!important;display:flex!important;z-index:999999!important;opacity:1!important}
 [data-testid='stMainBlockContainer']{padding-top:.65rem!important}
 section[data-testid="stSidebar"]{background:linear-gradient(180deg,#111a2d,#0b1221);border-right:1px solid #26324a}
 section[data-testid="stSidebar"] .block-container{padding-top:1.5rem}
@@ -149,15 +152,28 @@ def render_sidebar():
 
 
 def render_ai_assistant():
+    # A reliable in-page route back to the dashboard, even if the sidebar is collapsed.
+    back_col, _ = st.columns([1, 5])
+    with back_col:
+        if st.button("← Back to Dashboard", key="ai_back_dashboard", use_container_width=True):
+            st.session_state.pending_navigation = "Dashboard"
+            st.rerun()
+
     st.markdown("<div class='rw-kicker'>INTELLIGENCE & COORDINATION</div>", unsafe_allow_html=True)
     st.title("AI Emergency Assistant")
-    st.caption("Chat with the authenticated ReliefWeave coordination workflow. Each response is paired with a transparent expected-versus-actual execution check.")
-    if "ai_chat_history" not in st.session_state: st.session_state.ai_chat_history = []
-    if "last_coordination" not in st.session_state: st.session_state.last_coordination = None
+    st.caption("Submit an emergency objective and review a concise, evidence-aware coordination result.")
+    if "ai_chat_history" not in st.session_state:
+        st.session_state.ai_chat_history = []
+    if "last_coordination" not in st.session_state:
+        st.session_state.last_coordination = None
 
     with st.container(border=True):
         st.markdown("**Suggested emergency objectives**")
-        prompts = ["Assess a flood incident and identify affected people.", "Find available hospital beds and medical support.", "Review available shelters and relief resources."]
+        prompts = [
+            "Assess a flood incident and identify affected people.",
+            "Find available hospital beds and medical support.",
+            "Review available shelters and relief resources.",
+        ]
         pcols = st.columns(3)
         for i, prompt in enumerate(prompts):
             with pcols[i]:
@@ -166,7 +182,8 @@ def render_ai_assistant():
                     st.rerun()
 
     for message in st.session_state.ai_chat_history:
-        with st.chat_message(message["role"]): st.markdown(message["content"])
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
 
     pending = st.session_state.pop("ai_pending_message", None)
     user_prompt = st.chat_input("Describe the emergency objective…")
@@ -176,17 +193,18 @@ def render_ai_assistant():
             st.warning("Please enter an emergency objective.")
         else:
             st.session_state.ai_chat_history.append({"role": "user", "content": prompt})
-            with st.chat_message("user"): st.markdown(prompt)
+            with st.chat_message("user"):
+                st.markdown(prompt)
             with st.chat_message("assistant"):
                 with st.spinner("Analysing objective and coordinating response…"):
                     try:
                         result = api.post("/emergency/coordinate", {"goal": prompt})
                         st.session_state.last_coordination = result
-                        answer = result.get("final_response") or "The workflow completed without returning a final response."
+                        answer = result.get("final_response") or "The workflow returned no final summary. Review the execution details below."
                         st.markdown(answer)
                         st.session_state.ai_chat_history.append({"role": "assistant", "content": answer})
                     except APIError as error:
-                        answer = f"The coordination request could not be completed ({error.status_code}): {error.message}"
+                        answer = f"Coordination could not be completed ({error.status_code}): {error.message}"
                         st.error(answer)
                         st.session_state.ai_chat_history.append({"role": "assistant", "content": answer})
             st.rerun()
@@ -194,38 +212,55 @@ def render_ai_assistant():
     result = st.session_state.get("last_coordination")
     if result:
         st.markdown("### Execution outcome")
-        status = str(result.get("goal_status", "unknown")).replace("_", " ").upper()
-        validation = str(result.get("validation_status", "not returned")).replace("_", " ").upper()
+        raw_status = str(result.get("goal_status", "not_assessed")).lower()
+        status_labels = {
+            "completed": "Completed",
+            "partially_completed": "Partially completed",
+            "not_completed": "Not completed",
+            "not_assessed": "Not assessed",
+            "unknown": "Not assessed",
+        }
+        status = status_labels.get(raw_status, raw_status.replace("_", " ").title())
+        validation = str(result.get("validation_status", "not returned")).replace("_", " ").title()
+        research = result.get("research_results") or []
+        completed_count = sum(item.get("status") == "completed" for item in research)
+        blocked_count = sum(item.get("status") in {"failed", "blocked"} for item in research)
         a, b, c = st.columns(3)
         a.metric("Goal status", status)
-        b.metric("Validation", validation)
-        c.metric("Evidence items", len(result.get("research_results") or []))
-        left, right = st.columns([1.05, 1], gap="medium")
-        with left, st.container(border=True):
-            st.markdown("**Actual workflow response**")
-            st.write(result.get("final_response") or "No final response returned.")
+        b.metric("Evidence validation", validation)
+        c.metric("Research tasks", f"{completed_count}/{len(research)} completed")
+
+        if raw_status == "partially_completed":
+            st.info("Some requested information was found, but one or more items could not be verified. Review the missing information before making an operational decision.")
+        elif raw_status == "completed":
+            st.success("The requested tasks were completed according to the available evidence.")
+        elif raw_status in {"not_completed", "not_assessed"}:
+            st.warning("The request could not be fully verified from the available evidence. Review the details before acting.")
+
+        with st.expander("View validation and agent evidence"):
             st.markdown("**Validation explanation**")
-            st.write(result.get("validation_reason") or "No validation reason was returned.")
-            with st.expander("Analysis and retrieved evidence"):
-                st.markdown("**Analysis**"); st.write(result.get("analysis") or "Not returned by API.")
-                st.markdown("**Research results**"); st.json(result.get("research_results") or [])
-                st.markdown("**Blocked results**"); st.json(result.get("blocked_results") or [])
-        with right, st.container(border=True):
-            st.markdown("**Expected vs Actual**")
-            st.caption("Checks compare expected workflow outputs with fields actually returned by the API. They do not claim hidden agent actions.")
+            st.write(result.get("validation_reason") or "No validation explanation was returned.")
+            st.markdown("**Analysis**")
+            st.write(result.get("analysis") or "No separate analysis was returned.")
+            st.markdown("**Research results**")
+            st.json(research)
+            blocked = result.get("blocked_results") or []
+            if blocked:
+                st.markdown("**Blocked tasks**")
+                st.json(blocked)
+            st.caption(f"Failed or blocked research tasks: {blocked_count}")
+
+        with st.expander("Technical response checks"):
             checks = [
-                ("Receive the user objective", "goal", bool(result.get("goal"))),
-                ("Return a goal / execution status", "goal_status", bool(result.get("goal_status"))),
-                ("Generate a final answer", "final_response", bool(result.get("final_response"))),
-                ("Provide a validation outcome", "validation_status", bool(result.get("validation_status"))),
-                ("Expose reasoning / analysis", "analysis", bool(result.get("analysis"))),
-                ("Return research evidence", "research_results", bool(result.get("research_results"))),
+                ("User objective received", bool(result.get("goal"))),
+                ("Goal status returned", bool(result.get("goal_status"))),
+                ("Final summary returned", bool(result.get("final_response"))),
+                ("Validation outcome returned", bool(result.get("validation_status"))),
+                ("Analysis returned", bool(result.get("analysis"))),
+                ("Research results returned", bool(result.get("research_results"))),
             ]
-            for expected, field, passed in checks:
-                badge = "<span style='color:#63dfb4;font-weight:800'>PRESENT</span>" if passed else "<span style='color:#ffbd75;font-weight:800'>MISSING</span>"
-                st.markdown(f"<div style='display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #26334c'><span style='font-size:.72rem;color:#d0d9e9'>{expected}<br><small style='color:#8294b2'>Actual: {field}</small></span>{badge}</div>", unsafe_allow_html=True)
-            if result.get("goal_status"):
-                st.caption(f"Returned goal status: {result.get('goal_status')}")
+            for label, passed in checks:
+                st.write(("✓ " if passed else "! ") + label)
 
 
 def render_connected_status(page):
