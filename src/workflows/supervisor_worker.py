@@ -343,7 +343,7 @@ async def _search_knowledge_with_mcp(
     results = payload.get("results", [])
 
     if not isinstance(results, list):
-        raise ValueError("MCP response results must be a list.")
+        raise ValueError("'results' must be a list.")
 
     evidence = []
 

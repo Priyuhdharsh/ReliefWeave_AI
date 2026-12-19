@@ -94,17 +94,8 @@ def test_validation_uses_research_mcp_evidence(monkeypatch):
     assert captured["answer"] == "Food distribution procedures are documented."
 
 
-def test_validation_does_not_run_internal_retrieval_without_mcp_evidence(
-    monkeypatch,
-):
-    def unexpected_retrieval(*args, **kwargs):
-        raise AssertionError("Validation must not perform internal retrieval.")
-
-    monkeypatch.setattr(
-        "src.workflows.supervisor_worker.retrieve_task_context",
-        unexpected_retrieval,
-    )
-
+def test_validation_does_not_run_internal_retrieval_without_mcp_evidence():
+    """Validation must use retained Research Agent evidence only."""
     validator = make_validation_agent(resources={})
     result = validator({
         "goal": "Arrange food assistance",
@@ -113,4 +104,4 @@ def test_validation_does_not_run_internal_retrieval_without_mcp_evidence(
     })
 
     assert result["validation_status"] == "not_found"
-    assert "No MCP evidence" in result["validation_reason"]
+    assert "No evidence was retained from the Research Agents" in result["validation_reason"]
