@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Paperclip, Send, ShieldCheck, Sparkles, X } from "lucide-react";
 import Panel from "./Panel.jsx";
+import { api } from "../api/client.js";
 import { MAX_FILES } from "../hooks/useAssistant.js";
 import { extractSources } from "../lib/agents.js";
 
@@ -12,7 +13,32 @@ const TABS = {
 };
 const ACCEPT = ".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm,.pdf,.docx,.txt";
 
-function AssistantMessage({ result }) {
+// Human approval: the system recommends and never dispatches; the coordinator decides.
+function ReviewBar({ goal }) {
+  const [state, setState] = useState({ decision: null, error: null, busy: false });
+  async function decide(decision) {
+    setState({ decision: null, error: null, busy: true });
+    try {
+      await api.reviewRecommendation(goal || "AI recommendation", decision);
+      setState({ decision, error: null, busy: false });
+    } catch (error) {
+      setState({ decision: null, error: error.message, busy: false });
+    }
+  }
+  if (state.decision) {
+    return <div className="review-bar"><span className={`badge ${state.decision === "approved" ? "badge-ok" : "badge-warn"}`}>You {state.decision} this recommendation</span></div>;
+  }
+  return (
+    <div className="review-bar">
+      <span className="foot">Review this recommendation. Nothing is dispatched automatically.</span>
+      <button className="mini-btn" disabled={state.busy} onClick={() => decide("approved")}>Approve</button>
+      <button className="mini-btn reject" disabled={state.busy} onClick={() => decide("rejected")}>Reject</button>
+      {state.error && <span className="bad-text" role="alert">{state.error}</span>}
+    </div>
+  );
+}
+
+function AssistantMessage({ result, canReview }) {
   const [full, setFull] = useState(false);
   const sources = extractSources(result);
   return (
@@ -41,6 +67,7 @@ function AssistantMessage({ result }) {
           </button>
         )}
         {full && <pre className="report">{result.final_response}</pre>}
+        {canReview && <ReviewBar goal={result.goal} />}
       </div>
     </div>
   );
@@ -99,7 +126,7 @@ export default function AskPanel({ assistant, canUse }) {
           ) : message.error ? (
             <div className="msg msg-error" role="alert" key={index}>{message.text}</div>
           ) : (
-            <AssistantMessage key={index} result={message.result} />
+            <AssistantMessage key={index} result={message.result} canReview={canUse} />
           ),
         )}
         {running && <div className="thinking" role="status">Coordinating… this can take a minute.</div>}

@@ -20,7 +20,7 @@ from pathlib import Path
 import filetype
 from sqlalchemy.orm import Session
 
-from src.database.models import Attachment, Incident
+from src.database.models import Attachment, EvidenceChunk, Incident
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 UPLOAD_DIR = PROJECT_ROOT / "data" / "uploads"
@@ -224,6 +224,7 @@ def delete_attachment(db: Session, attachment_id: int) -> bool:
         file_path(record).unlink(missing_ok=True)
     except FileNotFoundError:
         pass
+    db.query(EvidenceChunk).filter(EvidenceChunk.attachment_id == attachment_id).delete()
     db.delete(record)
     db.commit()
     return True

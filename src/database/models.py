@@ -320,3 +320,28 @@ class EvidenceChunk(Base):
         server_default=func.now(),
         nullable=False,
     )
+
+
+# =====================================================
+# AUDIT LOG
+# =====================================================
+
+class AuditLog(Base):
+    """Who did what and when: every write request and every AI review decision."""
+
+    __tablename__ = "audit_logs"
+
+    audit_id = Column(Integer, primary_key=True, index=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+        index=True,
+    )
+    username = Column(String(80), nullable=True)  # null when the request was not signed in
+    role = Column(String(30), nullable=True)
+    action = Column(String(60), nullable=False)  # e.g. "request", "recommendation.approved"
+    method = Column(String(10), nullable=True)
+    path = Column(String(200), nullable=True)
+    status_code = Column(Integer, nullable=True)
+    detail = Column(Text, nullable=True)

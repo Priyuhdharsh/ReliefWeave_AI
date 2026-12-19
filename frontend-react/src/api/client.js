@@ -103,6 +103,30 @@ export const api = {
       json: { goal, attachment_ids: attachmentIds },
       timeoutMs: 180000,
     }),
+  create: (path, json) => request(path, { method: "POST", json }),
+  update: (path, json) => request(path, { method: "PATCH", json }),
+  remove: (path) => request(path, { method: "DELETE" }),
+  reviewRecommendation: (goal, decision, note) =>
+    request("/emergency/review", { method: "POST", json: { goal: goal.slice(0, 500), decision, ...(note ? { note } : {}) } }),
+  audit: (params) => request("/audit", { params }),
+  systemStatus: () => request("/system/status"),
+  myPermissions: () => request("/me/permissions"),
+  attachments: () => request("/attachments"),
+  indexAttachment: (id) => request(`/attachments/${id}/index`, { method: "POST", timeoutMs: 180000 }),
+  removeIndex: (id) => request(`/attachments/${id}/index`, { method: "DELETE" }),
+  evidenceIndex: () => request("/evidence/index"),
+  evidenceSearch: (query, modality) =>
+    request("/evidence/search", { method: "POST", json: { query, top_k: 5, ...(modality ? { modality } : {}) }, timeoutMs: 60000 }),
+  graphSummary: () => request("/knowledge-graph"),
+  graphExport: (limit = 60) => request("/knowledge-graph/export", { params: { limit } }),
+  graphNode: (id) => request(`/knowledge-graph/node/${encodeURIComponent(id).replace(/%3A/g, ":")}`),
+  graphQuery: (question, hops, generateAnswer) =>
+    request("/knowledge-graph/query", {
+      method: "POST",
+      json: { question, hops, generate_answer: generateAnswer },
+      timeoutMs: generateAnswer ? 90000 : 30000,
+    }),
+  graphRebuild: () => request("/knowledge-graph/rebuild", { method: "POST" }),
   ragas: () => request("/evaluations/ragas"),
   runRagas: () => request("/evaluations/ragas/run", { method: "POST", json: {} }),
 };

@@ -9,7 +9,6 @@ import RagasPanel from "../components/RagasPanel.jsx";
 import McpTools from "../components/McpTools.jsx";
 import LatestIncidents from "../components/LatestIncidents.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { useAssistant } from "../hooks/useAssistant.js";
 import { useRagas } from "../hooks/useRagas.js";
 import { useWeather } from "../hooks/useWeather.js";
 import { computeKpis, formatNumber } from "../lib/metrics.js";
@@ -18,7 +17,7 @@ export default function Dashboard() {
   const { user } = useAuth();
   const isCoordinator = user.role === "Coordinator";
   const data = useOutletContext();
-  const assistant = useAssistant();
+  const assistant = data.assistant;
   const ragas = useRagas(isCoordinator);
   const weather = useWeather();
   const kpi = computeKpis(data);

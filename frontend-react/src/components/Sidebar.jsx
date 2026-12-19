@@ -1,27 +1,31 @@
 import { NavLink } from "react-router-dom";
 import {
   Activity, BarChart3, Boxes, FileText, Hospital, Home, LayoutDashboard, Plug, ScrollText,
-  Settings, Siren, Sparkles, Workflow,
+  Network, ScanSearch, Settings, Siren, Sparkles, Workflow,
 } from "lucide-react";
 
 const ICONS = {
   Dashboard: LayoutDashboard, Incidents: Siren, Resources: Boxes, Hospitals: Hospital, Shelters: Home,
   "AI Assistant": Sparkles, "Agent Monitor": Activity, "RAG Pipeline": Workflow, Evaluations: BarChart3,
   Reports: FileText, "MCP Tools": Plug, Settings, "Audit Logs": ScrollText,
+  "Knowledge Graph": Network, "Evidence Search": ScanSearch,
 };
 
 const PATHS = {
   Dashboard: "/", Incidents: "/incidents", Resources: "/resources", Hospitals: "/hospitals",
   Shelters: "/shelters", Evaluations: "/evaluations",
+  "Knowledge Graph": "/knowledge-graph", "Evidence Search": "/evidence-search",
+  "AI Assistant": "/ai-assistant", "Agent Monitor": "/agent-monitor", "RAG Pipeline": "/rag-pipeline",
+  "MCP Tools": "/mcp-tools", Reports: "/reports", Settings: "/settings", "Audit Logs": "/audit-logs",
 };
 
 export const NAVIGATION = {
   Coordinator: {
-    main: ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "AI Assistant", "Agent Monitor", "RAG Pipeline", "Evaluations", "Reports"],
+    main: ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "AI Assistant", "Agent Monitor", "RAG Pipeline", "Knowledge Graph", "Evidence Search", "Evaluations", "Reports"],
     system: ["MCP Tools", "Settings", "Audit Logs"],
   },
-  Hospital: { main: ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Reports"], system: ["Settings"] },
-  Stakeholder: { main: ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Reports"], system: ["Settings"] },
+  Hospital: { main: ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Evidence Search", "Reports"], system: ["Settings"] },
+  Stakeholder: { main: ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Knowledge Graph", "Evidence Search", "Reports"], system: ["Settings"] },
 };
 
 export const pathFor = (name) => PATHS[name] || `/soon/${encodeURIComponent(name)}`;

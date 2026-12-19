@@ -41,6 +41,8 @@ ROLE_PERMISSIONS = {
         "evidence:analyze",
         "evidence:delete",
         "evidence:index",
+        "graph:read",
+        "graph:build",
     },
     "Hospital": {
         "dashboard:read",
@@ -62,6 +64,7 @@ ROLE_PERMISSIONS = {
         "analytics:read",
         "reports:read",
         "evidence:read",
+        "graph:read",
     },
 }
 

@@ -62,6 +62,8 @@ class SupervisorState(TypedDict):
     goal: str
     # Evidence extracted from uploaded files; empty for text-only requests.
     media_evidence: list[dict]
+    # Facts retrieved from the knowledge graph (Graph RAG); empty if none matched.
+    graph_context: NotRequired[str]
     tasks: list[dict]
     task_batches: list[list[dict]]
     batch_index: int
@@ -579,6 +581,14 @@ def analysis_agent_node(state: SupervisorState) -> dict:
         else ""
     )
 
+    graph_context = (state.get("graph_context") or "").strip()
+    graph_section = (
+        "\nKNOWLEDGE GRAPH FACTS (live incidents, hospitals, shelters, resources and "
+        "how they are connected; cite as [N#] or [R#]):\n" + graph_context + "\n"
+        if graph_context
+        else ""
+    )
+
     prompt = f"""
 You are the Analysis Agent in ReliefWeave AI.
 
@@ -586,7 +596,7 @@ Analyze and consolidate the Research Agent outputs for the user's goal.
 
 USER GOAL:
 {state['goal']}
-{media_section}
+{media_section}{graph_section}
 RESEARCH OUTPUTS:
 {research_context}
 
@@ -649,6 +659,12 @@ def make_validation_agent(resources: dict):
             evidence_sections.append(
                 "Uploaded evidence (AI-extracted from the user's files)\n"
                 + media_block
+            )
+
+        graph_context = (state.get("graph_context") or "").strip()
+        if graph_context:
+            evidence_sections.append(
+                "Knowledge graph facts (live operational data)\n" + graph_context
             )
 
         retrieved_context = "\\n\\n".join(evidence_sections)
@@ -861,6 +877,7 @@ def run_supervisor_worker(
     goal: str,
     resources: dict,
     media_evidence: list[dict] | None = None,
+    graph_context: str = "",
 ) -> dict:
     """Run the multi-agent workflow for one user goal.
 
@@ -876,6 +893,7 @@ def run_supervisor_worker(
     initial_state: SupervisorState = {
         "goal": goal.strip(),
         "media_evidence": list(media_evidence or []),
+        "graph_context": graph_context or "",
         "tasks": [],
         "task_batches": [],
         "batch_index": 0,

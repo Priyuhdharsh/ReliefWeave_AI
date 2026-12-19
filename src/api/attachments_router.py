@@ -10,9 +10,9 @@ from src.auth.models import User
 from src.auth.permissions import require_permission
 from src.database.database import get_db
 from src.database.models import Incident
-from src.services import attachment_service
+from src.services import attachment_service, evidence_index_service
 from src.services.attachment_service import UploadError
-from src.services.media_analysis import analyze_safely
+from src.services.media_analysis import AnalysisUnavailable, analyze_safely
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +139,39 @@ def analyze(
 
     record = attachment_service.save_analysis(db, record, status, summary)
     return attachment_response(record)
+
+
+@router.post("/{attachment_id}/index")
+def index_attachment(
+    attachment_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("evidence:index")),
+):
+    """Make this file searchable by the multimodal RAG (makes AI and embedding calls)."""
+    record = _get_or_404(db, attachment_id)
+    try:
+        stored = attachment_service.file_path(record)
+    except FileNotFoundError:
+        stored = None
+    if stored is None or not stored.is_file():
+        raise HTTPException(status_code=404, detail="Stored file not found")
+
+    try:
+        result = evidence_index_service.index_attachment(db, record, user.username)
+    except AnalysisUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    except Exception:
+        logger.exception("Evidence indexing failed")
+        raise HTTPException(status_code=502, detail="Indexing failed. Please try again later.")
+    return {"attachment_id": attachment_id, **result}
+
+
+@router.delete("/{attachment_id}/index", dependencies=[Depends(require_permission("evidence:index"))])
+def remove_attachment_index(attachment_id: int, db: Session = Depends(get_db)):
+    _get_or_404(db, attachment_id)
+    return {"removed_chunks": evidence_index_service.remove_index(db, attachment_id)}
 
 
 @router.delete("/{attachment_id}", dependencies=[Depends(require_permission("evidence:delete"))])

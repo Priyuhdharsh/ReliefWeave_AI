@@ -321,7 +321,7 @@ def test_endpoint_passes_attachments_to_the_workflow(env):
     attachment_id = upload(client, headers["Coordinator"], "a.txt", b"Camp needs 200 blankets", incident_id=incident_id).json()["attachment_id"]
     captured = {}
 
-    def fake_run(goal, resources, media_evidence=None):
+    def fake_run(goal, resources, media_evidence=None, graph_context=""):
         captured["media"] = media_evidence
         return {"goal": goal, "goal_status": "completed", "final_response": "ok", "analysis": "a",
                 "validation_status": "supported", "validation_reason": "r", "research_results": [], "blocked_results": []}
@@ -343,7 +343,7 @@ def test_endpoint_without_attachments_behaves_as_before(env):
     client, headers, _, _ = env
     captured = {}
 
-    def fake_run(goal, resources, media_evidence=None):
+    def fake_run(goal, resources, media_evidence=None, graph_context=""):
         captured["media"] = media_evidence
         return {"goal": goal, "final_response": "ok"}
 

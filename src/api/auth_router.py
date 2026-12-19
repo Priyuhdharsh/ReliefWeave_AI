@@ -11,9 +11,13 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 @router.post("/login", response_model=TokenResponse)
 def login_endpoint(request: LoginRequest, db: Session = Depends(get_db)):
+    from src.services import audit_service
+
     result = login(db, request.username, request.password)
     if not result:
+        audit_service.record(db, "login.failed", request.username[:80], None, "POST", "/auth/login", 401)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect username or password", headers={"WWW-Authenticate": "Bearer"})
+    audit_service.record(db, "login", request.username[:80], result.get("role"), "POST", "/auth/login", 200)
     return result
 
 
