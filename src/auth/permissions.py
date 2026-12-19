@@ -30,11 +30,16 @@ ROLE_PERMISSIONS = {
         "agents:read",
         "rag:read",
         "evaluations:read",
+        "evaluations:run",
         "analytics:read",
         "reports:read",
         "mcp:read",
         "settings:manage",
         "audit:read",
+        "evidence:read",
+        "evidence:write",
+        "evidence:analyze",
+        "evidence:delete",
     },
     "Hospital": {
         "dashboard:read",
@@ -44,6 +49,8 @@ ROLE_PERMISSIONS = {
         "hospitals:write",
         "shelters:read",
         "reports:read",
+        "evidence:read",
+        "evidence:write",
     },
     "Stakeholder": {
         "dashboard:read",
@@ -53,6 +60,7 @@ ROLE_PERMISSIONS = {
         "shelters:read",
         "analytics:read",
         "reports:read",
+        "evidence:read",
     },
 }
 

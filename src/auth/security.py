@@ -4,6 +4,9 @@ import jwt
 from jwt import InvalidTokenError
 from fastapi import HTTPException, status
 from pwdlib import PasswordHash
+from dotenv import load_dotenv
+
+load_dotenv()
 
 password_hash = PasswordHash.recommended()
 

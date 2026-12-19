@@ -72,17 +72,30 @@ def render_dashboard(username="Coordinator", role="Coordinator"):
         with st.container(border=True):
             _panel_title("✦", "AI emergency assistant", "COORDINATION WORKFLOW")
             st.markdown("<div class='rw-assistant-copy'>Describe an emergency objective and let ReliefWeave analyse the request, retrieve relevant knowledge and return a validated response.</div>", unsafe_allow_html=True)
+            can_attach = role == "Coordinator"
             with st.form("dashboard_quick_ai", clear_on_submit=True):
                 prompt = st.text_area("Emergency objective", placeholder="e.g. Assess flood reports in North Chennai and identify available shelter and medical support…", height=88, label_visibility="collapsed")
+                files = st.file_uploader("Attach photos, short videos or documents (optional, up to 5)", type=["jpg", "jpeg", "png", "webp", "mp4", "mov", "webm", "pdf", "docx", "txt"], accept_multiple_files=True) if can_attach else []
                 ask = st.form_submit_button("✦  Open AI coordination", use_container_width=True, type="primary")
             if ask:
                 if len(prompt.strip()) < 10: st.warning("Please enter a more detailed emergency objective.")
+                elif len(files or []) > 5: st.warning("Attach at most 5 files per request.")
                 else:
-                    st.session_state.ai_pending_message = prompt.strip()
-                    # app.main() applies this before creating the keyed sidebar radio.
-                    # Never mutate navigation_radio_* after its widget is instantiated.
-                    st.session_state.pending_navigation = "AI Assistant"
-                    st.rerun()
+                    attachment_ids, upload_failed = [], False
+                    for file in files or []:
+                        try:
+                            attachment_ids.append(api.post_file("/attachments", file.name, file.getvalue())["attachment_id"])
+                        except APIError as error:
+                            st.error(f"{file.name} could not be uploaded: {error.message}")
+                            upload_failed = True
+                            break
+                    if not upload_failed:
+                        st.session_state.ai_pending_attachment_ids = attachment_ids
+                        st.session_state.ai_pending_message = prompt.strip()
+                        # app.main() applies this before creating the keyed sidebar radio.
+                        # Never mutate navigation_radio_* after its widget is instantiated.
+                        st.session_state.pending_navigation = "AI Assistant"
+                        st.rerun()
             st.markdown("<div class='rw-inline-stats'><span>● Authenticated API</span><span>● Agentic workflow endpoint</span><span>◌ Live agent trace unavailable</span></div>", unsafe_allow_html=True)
         with st.container(border=True):
             _panel_title("◈", "Latest incidents", f"{len(active)} OPEN / ACTIVE")

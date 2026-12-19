@@ -6,6 +6,7 @@ from sqlalchemy import (
     String,
     Text,
     DateTime,
+    ForeignKey,
     CheckConstraint
 )
 from sqlalchemy.sql import func
@@ -240,4 +241,42 @@ class Shelter(Base):
         CheckConstraint(
             "occupied_count <= capacity"
         ),
+    )
+
+
+# =====================================================
+# ATTACHMENT (MULTIMODAL EVIDENCE) MODEL
+# =====================================================
+
+class Attachment(Base):
+    """An uploaded image, short video or document, optionally linked to an incident."""
+
+    __tablename__ = "attachments"
+
+    attachment_id = Column(Integer, primary_key=True, index=True)
+
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.incident_id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    original_name = Column(String(150), nullable=False)
+    stored_name = Column(String(80), nullable=False, unique=True)
+    media_type = Column(String(20), nullable=False)  # image | video | document
+    mime_type = Column(String(100), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    uploaded_by = Column(String(80), nullable=False)
+    note = Column(String(500), nullable=True)
+
+    # not_analyzed | completed | failed | unavailable
+    analysis_status = Column(String(20), nullable=False, default="not_analyzed")
+    ai_summary = Column(Text, nullable=True)
+    analyzed_at = Column(DateTime(timezone=True), nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
     )

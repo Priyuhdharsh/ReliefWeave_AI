@@ -5,6 +5,8 @@ import logging
 from fastapi import FastAPI, Depends, HTTPException
 
 from src.api.auth_router import router as auth_router
+from src.api.attachments_router import router as attachments_router
+from src.api.evaluation_router import router as evaluation_router
 from src.auth.permissions import require_permission, get_current_user
 from src.auth.models import User
 from pydantic import BaseModel, Field
@@ -49,10 +51,14 @@ app = FastAPI(
 
 
 app.include_router(auth_router)
+app.include_router(attachments_router)
+app.include_router(evaluation_router)
 
 
 class EmergencyRequest(BaseModel):
     goal: str = Field(min_length=10, max_length=2000)
+    # Evidence (images, short videos, documents) uploaded through /attachments.
+    attachment_ids: list[int] = Field(default_factory=list, max_length=5)
 
 
 # =====================================================
@@ -541,17 +547,31 @@ def delete_shelter_endpoint(
 # =====================================================
 
 @app.post("/emergency/coordinate", dependencies=[Depends(require_permission("ai:use"))])
-def coordinate_emergency(request: EmergencyRequest):
+def coordinate_emergency(
+    request: EmergencyRequest,
+    db: Session = Depends(get_db),
+):
     try:
         from src.workflows.supervisor_worker import (
             run_supervisor_worker
         )
+        from src.services.multimodal_context import (
+            collect_media_evidence,
+            public_view,
+        )
+
+        # Multimodal intake: turn uploaded files into text for every agent.
+        try:
+            media_evidence = collect_media_evidence(db, request.attachment_ids)
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error))
 
         resources = get_rag_resources()
 
         result = run_supervisor_worker(
             goal=request.goal,
             resources=resources,
+            media_evidence=media_evidence,
         )
 
         return {
@@ -571,7 +591,11 @@ def coordinate_emergency(request: EmergencyRequest):
             "blocked_results": result.get(
                 "blocked_results", []
             ),
+            "media_evidence": public_view(media_evidence),
         }
+
+    except HTTPException:
+        raise
 
     except ValueError as error:
         raise HTTPException(

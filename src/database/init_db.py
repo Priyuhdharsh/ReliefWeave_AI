@@ -1,7 +1,7 @@
 from src.database.database import Base, engine
 
 # Import all models so SQLAlchemy registers their tables and relationships.
-from src.database.models import Hospital, Incident, Resource, Shelter  # noqa: F401
+from src.database.models import Attachment, Hospital, Incident, Resource, Shelter  # noqa: F401
 from src.auth.models import User  # noqa: F401
 
 
