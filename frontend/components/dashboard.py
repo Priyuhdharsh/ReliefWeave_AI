@@ -49,9 +49,14 @@ def render_dashboard(username="Coordinator", role="Coordinator"):
     resources_available = sum(int(x.get('available_quantity') or 0) for x in resources)
     resources_total = sum(int(x.get('quantity') or 0) for x in resources)
 
-    st.markdown("""<div class="rw-command-head"><div><div class="rw-eyebrow">EMERGENCY OPERATIONS / CHENNAI REGION</div>
-      <div class="rw-command-title">Flood Response Command Center</div><div class="rw-subtitle">Real-time incident intelligence, resource allocation and AI-assisted coordination.</div></div>
-      <div class="rw-head-right"><span class="rw-alert-pill"><b></b> ACTIVE DISASTER · FLOOD</span><span class="rw-head-date">""" + datetime.now().strftime('%d %b %Y · %I:%M %p') + f"</span><span class='rw-user-pill'>◉ {username} · {role}</span></div></div>", unsafe_allow_html=True)
+    st.markdown(
+        """<div class="rw-command-head" style="display:block;text-align:left;width:100%;padding:8px 0 16px">
+          <div class="rw-eyebrow">EMERGENCY OPERATIONS / CHENNAI REGION</div>
+          <div class="rw-command-title" style="display:block;text-align:left;margin:7px 0 4px">Flood Response Command Center</div>
+          <div class="rw-subtitle" style="display:block;text-align:left;margin:0">Real-time incident intelligence, resource allocation and AI-assisted coordination.</div>
+        </div>""",
+        unsafe_allow_html=True,
+    )
 
     st.markdown("<div class='rw-section-heading'>Situation overview <span>LIVE OPERATIONAL RECORDS</span></div>", unsafe_allow_html=True)
     cols = st.columns(6, gap="small")

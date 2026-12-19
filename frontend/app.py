@@ -1,5 +1,6 @@
 """ReliefWeave AI — Emergency Response Command Center UI."""
 import sys
+import re
 from pathlib import Path
 PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 if PROJECT_ROOT not in sys.path:
@@ -32,7 +33,22 @@ header[data-testid='stHeader']{display:flex!important;visibility:visible!importa
 [data-testid='stToolbar'],#MainMenu,footer{visibility:hidden!important;height:0!important}
 [data-testid='stAppViewContainer']>.main{padding-top:0!important}
 button[kind='header']{visibility:visible!important}
-[data-testid='stSidebarCollapsedControl']{visibility:visible!important;display:flex!important;z-index:999999!important;opacity:1!important}
+/* Preserve the original Streamlit sidebar and keep its reopen control visible. */
+header[data-testid="stHeader"]{display:flex!important;visibility:visible!important;opacity:1!important;z-index:999999!important}
+header[data-testid="stHeader"] button,
+[data-testid="collapsedControl"],
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stSidebarExpandButton"]{
+    display:flex!important;visibility:visible!important;opacity:1!important;
+    pointer-events:auto!important;z-index:1000000!important;color:#edf2ff!important;
+}
+[data-testid="collapsedControl"],
+[data-testid="stSidebarCollapsedControl"]{
+    position:fixed!important;top:3.1rem!important;left:.5rem!important;
+    background:#17243b!important;border:1px solid #657de0!important;
+    border-radius:9px!important;min-width:36px!important;min-height:36px!important;
+}
 [data-testid='stMainBlockContainer']{padding-top:.65rem!important}
 section[data-testid="stSidebar"]{background:linear-gradient(180deg,#111a2d,#0b1221);border-right:1px solid #26324a}
 section[data-testid="stSidebar"] .block-container{padding-top:1.5rem}
@@ -151,6 +167,28 @@ def render_sidebar():
     return selected
 
 
+def _compact_ai_answer(value, max_chars=2200):
+    """Create a readable operational summary without repeating identical paragraphs."""
+    if value is None:
+        return "The coordination workflow did not return a final summary."
+    if isinstance(value, (dict, list)):
+        return "Structured findings were returned. Review the evidence details below."
+    raw = str(value).replace("\\r\\n", "\\n").replace("\\r", "\\n").strip()
+    paragraphs = [re.sub(r"\\s+", " ", p).strip() for p in re.split(r"\\n\\s*\\n", raw)]
+    seen, unique = set(), []
+    for paragraph in paragraphs:
+        if not paragraph:
+            continue
+        key = re.sub(r"[^a-z0-9]+", "", paragraph.lower())
+        if key not in seen:
+            seen.add(key)
+            unique.append(paragraph)
+    answer = "\\n\\n".join(unique)
+    if len(answer) > max_chars:
+        answer = answer[:max_chars].rsplit(" ", 1)[0].rstrip() + "…"
+    return answer or "The workflow completed without a readable summary. Review the evidence details below."
+
+
 def render_ai_assistant():
     # A reliable in-page route back to the dashboard, even if the sidebar is collapsed.
     back_col, _ = st.columns([1, 5])
@@ -200,8 +238,12 @@ def render_ai_assistant():
                     try:
                         result = api.post("/emergency/coordinate", {"goal": prompt})
                         st.session_state.last_coordination = result
-                        answer = result.get("final_response") or "The workflow returned no final summary. Review the execution details below."
+                        raw_answer = result.get("final_response")
+                        answer = _compact_ai_answer(raw_answer)
                         st.markdown(answer)
+                        if raw_answer and str(raw_answer) != answer:
+                            with st.expander("View full technical response"):
+                                st.markdown(str(raw_answer))
                         st.session_state.ai_chat_history.append({"role": "assistant", "content": answer})
                     except APIError as error:
                         answer = f"Coordination could not be completed ({error.status_code}): {error.message}"
@@ -237,13 +279,26 @@ def render_ai_assistant():
         elif raw_status in {"not_completed", "not_assessed"}:
             st.warning("The request could not be fully verified from the available evidence. Review the details before acting.")
 
-        with st.expander("View validation and agent evidence"):
-            st.markdown("**Validation explanation**")
-            st.write(result.get("validation_reason") or "No validation explanation was returned.")
-            st.markdown("**Analysis**")
-            st.write(result.get("analysis") or "No separate analysis was returned.")
+        # Keep the coordinator-facing validation explanation visible by default.
+        st.markdown("### Validation summary")
+        validation_reason = result.get("validation_reason") or "No validation explanation was returned."
+        st.info(validation_reason)
+
+        # The consolidated analysis is the useful operational reading layer.
+        analysis = result.get("analysis")
+        if analysis and str(analysis).strip():
+            st.markdown("### Operational assessment")
+            st.markdown(str(analysis))
+        else:
+            st.caption("No separate operational assessment was returned by the Analysis Agent.")
+
+        # Keep raw task payloads and source-level evidence available, but out of the default view.
+        with st.expander("View detailed resource and agent evidence"):
             st.markdown("**Research results**")
-            st.json(research)
+            if research:
+                st.json(research)
+            else:
+                st.caption("No research result records were returned.")
             blocked = result.get("blocked_results") or []
             if blocked:
                 st.markdown("**Blocked tasks**")
