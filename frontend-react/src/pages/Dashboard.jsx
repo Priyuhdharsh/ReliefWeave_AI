@@ -43,7 +43,7 @@ export default function Dashboard() {
 
       <div className="row-main">
         <AskPanel assistant={assistant} canUse={isCoordinator} />
-        <ImpactMap incidents={data.incidents} shelters={data.shelters} hospitals={data.hospitals} resources={data.resources} />
+        <ImpactMap incidents={data.incidents} shelters={data.shelters} hospitals={data.hospitals} resources={data.resources} agentResult={assistant.lastResult} />
       </div>
 
       <div className="row-lower">

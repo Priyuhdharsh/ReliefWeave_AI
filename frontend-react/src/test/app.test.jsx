@@ -119,7 +119,7 @@ describe("Ask ReliefWeave AI", () => {
     const coordinate = calls.find((c) => c.path === "/emergency/coordinate");
     expect(JSON.parse(coordinate.init.body)).toEqual({ goal: "Which areas are most affected by the flood?", attachment_ids: [7] });
     expect(calls.findIndex((c) => c.path === "/attachments")).toBeLessThan(calls.indexOf(coordinate)); // upload first
-    expect(screen.getByText("Validation: supported")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Validation.*supported/ })).toBeInTheDocument();
     expect(screen.getByText("Food_assistance.txt")).toBeInTheDocument(); // file name only, no path
     expect(screen.queryByText(/\/home\/x/)).not.toBeInTheDocument();
     expect(input).toHaveValue("");
@@ -132,7 +132,7 @@ describe("Ask ReliefWeave AI", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("Deploy 3 rescue boats to T. Nagar.");
     expect(screen.queryByText("FULL REPORT TEXT")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Show full report" }));
+    await userEvent.click(screen.getByRole("button", { name: "Full report" }));
     expect(screen.getByText("FULL REPORT TEXT")).toBeInTheDocument();
   });
 
@@ -179,7 +179,7 @@ describe("Ask ReliefWeave AI", () => {
     await userEvent.type(await screen.findByLabelText("Your question"), "Assess the flood impact please");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("Deploy 3 rescue boats to T. Nagar.");
-    expect(screen.getByText("1 task(s) planned")).toBeInTheDocument();
+    expect(screen.getAllByText("1 task(s) planned")[0]).toBeInTheDocument();
     expect(screen.getByText("Last run")).toBeInTheDocument();
   });
 });

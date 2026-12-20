@@ -2,6 +2,8 @@
 from contextlib import asynccontextmanager
 from functools import lru_cache
 import logging
+import os
+import threading
 
 from fastapi import FastAPI, Depends, HTTPException, Request
 
@@ -58,6 +60,18 @@ async def lifespan(_app: FastAPI):
         Base.metadata.create_all(bind=engine)
     except Exception:
         logger.exception("Could not create missing database tables")
+
+    # Load the RAG resources (documents, FAISS, BM25, reranker) in the background, so the
+    # first query does not pay for it and time out. Set RELIEFWEAVE_WARMUP=0 to disable.
+    if os.getenv("RELIEFWEAVE_WARMUP", "1") != "0":
+        def _warm_up():
+            try:
+                get_rag_resources()
+                logger.info("RAG resources are ready.")
+            except Exception:
+                logger.exception("RAG warm-up failed; the first query will retry loading.")
+
+        threading.Thread(target=_warm_up, name="rag-warmup", daemon=True).start()
     yield
 
 

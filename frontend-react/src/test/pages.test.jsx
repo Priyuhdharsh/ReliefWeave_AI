@@ -27,17 +27,16 @@ describe("no more placeholder pages in the sidebar", () => {
   });
 });
 
-describe("AI assistant and approval", () => {
-  it("runs a goal, shows the agent outcome, and records an approval", async () => {
-    const calls = mockBackend("Coordinator", { "POST /emergency/review": { body: { decision: "approved" } } });
+describe("AI assistant", () => {
+  it("runs a goal, shows a short answer with agent status and detail links, and no approval", async () => {
+    mockBackend("Coordinator");
     renderApp("/ai-assistant");
     await userEvent.type(await screen.findByLabelText("Your question"), "Coordinate boats for T. Nagar flooding");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Deploy 3 rescue boats to T. Nagar.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
-    expect(await screen.findByText("You approved this recommendation")).toBeInTheDocument();
-    const review = calls.find((c) => c.path === "/emergency/review");
-    expect(JSON.parse(review.init.body)).toMatchObject({ decision: "approved" });
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Agent trace" })).toHaveAttribute("href", "/agent-monitor");
+    expect(screen.getByRole("table", { name: "Agent status" })).toBeInTheDocument();
   });
 
   it("keeps the last run visible in the Agent Monitor", async () => {
@@ -161,5 +160,45 @@ describe("operations registers", () => {
     await screen.findByText("Severe waterlogging");
     expect(screen.queryByRole("button", { name: /^Add/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+});
+
+import { parseAnalysis } from "../lib/markdown.js";
+describe("parseAnalysis", () => {
+  it("splits pipe tables from prose", () => {
+    const { tables, prose } = parseAnalysis("Send boats now.\n| Priority | Item |\n|---|---|\n| 1 | **Boats** |\n| 2 | Food |\nGaps: none");
+    expect(prose).toBe("Send boats now. Gaps: none");
+    expect(tables[0].head).toEqual(["Priority", "Item"]);
+    expect(tables[0].rows).toEqual([["1", "Boats"], ["2", "Food"]]);
+  });
+});
+
+describe("Needs attention table", () => {
+  it("lists blocked and weak tasks with the reason", async () => {
+    mockBackend("Coordinator", { "POST /emergency/coordinate": { body: { ...COORDINATE_RESULT, research_results: [{ task_id: "T1", task: "Find boats", status: "completed", evidence_status: "partially_supported", acceptance_status: "satisfied", evidence_context: "" }], blocked_results: [{ task_id: "T2", task: "Assign crews", status: "blocked", evidence_status: "not_found", acceptance_status: "not_assessed", result: "Task was blocked because prerequisite task(s) did not produce supported evidence: ['T1']." }] } } });
+    renderApp("/ai-assistant");
+    await userEvent.type(await screen.findByLabelText("Your question"), "Coordinate boats for T. Nagar flooding");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    const table = await screen.findByRole("table", { name: "Needs attention" });
+    expect(table).toHaveTextContent("Blocked");
+    expect(table).toHaveTextContent("Weak evidence");
+    expect(table).toHaveTextContent("prerequisite");
+  });
+});
+
+import { agentAnswerText, mentionedIds } from "../lib/mapMatch.js";
+describe("mentionedIds", () => {
+  const points = [
+    { id: "s1", terms: ["T. Nagar Relief Camp", "T. Nagar"] },
+    { id: "h1", terms: ["Rajiv Gandhi Hospital"] },
+    { id: "i1", terms: ["Flooding", "Chennai"] },
+    { id: "r1", terms: ["Boats", "Adyar"] },
+  ];
+  it("highlights records named in the answer as whole phrases, ignoring generic terms", () => {
+    const text = agentAnswerText({ analysis: "Send boats to T. Nagar; Rajiv Gandhi Hospital has beds in Chennai.", research_results: [] });
+    expect([...mentionedIds(points, text)].sort()).toEqual(["h1", "r1", "s1"]);
+  });
+  it("matches nothing for an empty answer", () => {
+    expect(mentionedIds(points, "").size).toBe(0);
   });
 });

@@ -168,6 +168,8 @@ progress { width: 280px; }
 .composer select { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; color: var(--text); }
 
 /* Review, tables and settings */
+.detail-links { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: .74rem; color: var(--muted, #8aa); }
+.detail-links a.link-btn { text-decoration: none; }
 .review-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .mini-btn.reject { background: rgba(255, 77, 94, .15); border-color: rgba(255, 77, 94, .55); color: #ffb3ba; }
 .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
@@ -182,3 +184,18 @@ progress { width: 280px; }
 .record-form label { display: grid; gap: 4px; font-size: .78rem; color: var(--muted); } .record-form .wide { grid-column: 1 / -1; }
 .record-form input, .record-form select, .record-form textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; color: var(--text); font: inherit; }
 .form-actions { display: flex; gap: 10px; align-items: center; }
+
+.table-wrap { overflow-x: auto; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; }
+.data-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.data-table caption { text-align: left; padding: 6px 10px; font-weight: 600; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #8aa); }
+.data-table th, .data-table td { padding: 6px 10px; text-align: left; border-top: 1px solid var(--line); vertical-align: top; }
+.data-table th { font-weight: 600; background: var(--bg); white-space: nowrap; }
+.data-table .row-ok td:nth-child(2) { color: #3ddc97; font-weight: 600; }
+.data-table .row-warn td:nth-child(2) { color: #ffb020; font-weight: 600; }
+
+.agent-pulse { animation: agent-pulse 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes agent-pulse { 0% { opacity: .9; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.5); } }
+.agent-label { background: #0b1226; color: #e6f7ff; border: 1px solid #22d3ee; font-weight: 600; font-size: .7rem; padding: 2px 6px; }
+.agent-tag { color: #22d3ee; font-size: .72rem; margin: 2px 0 4px; }
+.agent-card { border-color: #22d3ee; }
+@media (prefers-reduced-motion: reduce) { .agent-pulse { animation: none; opacity: .8; } }

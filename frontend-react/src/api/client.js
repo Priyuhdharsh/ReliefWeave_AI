@@ -101,7 +101,8 @@ export const api = {
     request("/emergency/coordinate", {
       method: "POST",
       json: { goal, attachment_ids: attachmentIds },
-      timeoutMs: 180000,
+      // A run plans tasks, researches each (with retries), analyses and validates: it can take minutes.
+      timeoutMs: 600000,
     }),
   create: (path, json) => request(path, { method: "POST", json }),
   update: (path, json) => request(path, { method: "PATCH", json }),

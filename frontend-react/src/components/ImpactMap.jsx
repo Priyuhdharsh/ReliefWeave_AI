@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
-import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { Map as MapIcon } from "lucide-react";
 import Panel from "./Panel.jsx";
+import { agentAnswerText, mentionedIds } from "../lib/mapMatch.js";
 import { RISK_LABEL, hasCoordinates, isActive, riskLevel } from "../lib/metrics.js";
 
 const CHENNAI = [13.0827, 80.2707];
@@ -25,28 +26,47 @@ function Detail({ rows }) {
   );
 }
 
-export default function ImpactMap({ incidents, shelters, hospitals, resources }) {
-  const [visible, setVisible] = useState({ incidents: true, shelters: true, hospitals: true, resources: false });
+// Zooms the map to the places the agents mentioned.
+function FitTo({ positions }) {
+  const map = useMap();
+  const key = positions.map((p) => p.join(",")).join(";");
+  useEffect(() => {
+    if (positions.length === 0) return;
+    if (positions.length === 1) map.setView(positions[0], 14);
+    else map.fitBounds(positions, { padding: [40, 40], maxZoom: 14 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, map]);
+  return null;
+}
+
+export default function ImpactMap({ incidents, shelters, hospitals, resources, agentResult = null }) {
+  const [agentOnly, setAgentOnly] = useState(false);
+  const [visible, setVisible] = useState({ incidents: true, shelters: true, hospitals: true, resources: true });
 
   const points = useMemo(() => {
     const list = [];
     if (visible.incidents)
       incidents.filter((i) => isActive(i) && hasCoordinates(i)).forEach((i) => {
         const risk = riskLevel(i.severity);
-        list.push({ id: `i${i.incident_id}`, pos: [i.latitude, i.longitude], color: RISK_COLOR[risk], radius: 11, title: i.title,
+        list.push({ id: `i${i.incident_id}`, pos: [i.latitude, i.longitude], color: RISK_COLOR[risk], radius: 11, title: i.title, terms: [i.title, i.location],
           rows: [["Severity", i.severity], ["Status", i.status], ["Location", i.location], ["People affected", i.affected_people]] });
       });
     if (visible.shelters)
       shelters.filter(hasCoordinates).forEach((s) => list.push({ id: `s${s.shelter_id}`, pos: [s.latitude, s.longitude], color: "#3ddc97", radius: 7,
-        title: s.shelter_name, rows: [["Status", s.status], ["Occupied", `${s.occupied_count} / ${s.capacity}`], ["Location", s.location]] }));
+        title: s.shelter_name, terms: [s.shelter_name, s.location], rows: [["Status", s.status], ["Occupied", `${s.occupied_count} / ${s.capacity}`], ["Location", s.location]] }));
     if (visible.hospitals)
       hospitals.filter(hasCoordinates).forEach((h) => list.push({ id: `h${h.hospital_id}`, pos: [h.latitude, h.longitude], color: "#35c7e8", radius: 7,
-        title: h.hospital_name, rows: [["Status", h.status], ["Beds available", `${h.available_beds} / ${h.total_beds}`]] }));
+        title: h.hospital_name, terms: [h.hospital_name], rows: [["Status", h.status], ["Beds available", `${h.available_beds} / ${h.total_beds}`]] }));
     if (visible.resources)
       resources.filter(hasCoordinates).forEach((r) => list.push({ id: `r${r.resource_id}`, pos: [r.latitude, r.longitude], color: "#a78bfa", radius: 6,
-        title: r.resource_name, rows: [["Category", r.category], ["Available", `${r.available_quantity} / ${r.quantity}`], ["Location", r.location]] }));
+        title: r.resource_name, terms: [r.resource_name, r.location], rows: [["Category", r.category], ["Available", `${r.available_quantity} / ${r.quantity}`], ["Location", r.location]] }));
     return list;
   }, [visible, incidents, shelters, hospitals, resources]);
+
+  const answer = useMemo(() => agentAnswerText(agentResult), [agentResult]);
+  const mentioned = useMemo(() => mentionedIds(points, answer), [points, answer]);
+  const shown = agentOnly && mentioned.size > 0 ? points.filter((p) => mentioned.has(p.id)) : points;
+  const picks = points.filter((p) => mentioned.has(p.id));
 
   const unplotted = incidents.filter((i) => isActive(i) && !hasCoordinates(i)).length;
 
@@ -60,11 +80,19 @@ export default function ImpactMap({ incidents, shelters, hospitals, resources })
             maxZoom={19}
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           />
-          {points.map((p) => (
-            <CircleMarker key={p.id} center={p.pos} radius={p.radius} pathOptions={{ color: "#fff", weight: 1.5, fillColor: p.color, fillOpacity: 0.9 }}>
-              <Popup><strong>{p.title}</strong><Detail rows={p.rows} /></Popup>
-            </CircleMarker>
-          ))}
+          <FitTo positions={picks.map((p) => p.pos)} />
+          {shown.map((p) => {
+            const hit = mentioned.has(p.id);
+            return (
+              <Fragment key={p.id}>
+                {hit && <CircleMarker center={p.pos} radius={p.radius + 9} className="agent-pulse" interactive={false} pathOptions={{ color: "#22d3ee", weight: 3, fill: false }} />}
+                <CircleMarker center={p.pos} radius={hit ? p.radius + 2 : p.radius} pathOptions={{ color: hit ? "#22d3ee" : "#fff", weight: hit ? 3 : 1.5, fillColor: p.color, fillOpacity: agentResult && !hit ? 0.55 : 0.9 }}>
+                  {hit && <Tooltip permanent direction="top" offset={[0, -10]} className="agent-label">{p.title}</Tooltip>}
+                  <Popup><strong>{p.title}</strong>{hit && <div className="agent-tag">Named in the AI agents' answer</div>}<Detail rows={p.rows} /></Popup>
+                </CircleMarker>
+              </Fragment>
+            );
+          })}
         </MapContainer>
 
         <div className="map-controls">
@@ -80,6 +108,21 @@ export default function ImpactMap({ incidents, shelters, hospitals, resources })
               <input type="checkbox" disabled /> Flood risk (not assessed)
             </label>
           </div>
+          {agentResult && (
+            <div className="map-card agent-card">
+              <h3>AI agent response</h3>
+              {picks.length > 0 ? (
+                <>
+                  <div>{picks.length} place(s) highlighted</div>
+                  <label className="check">
+                    <input type="checkbox" checked={agentOnly} onChange={() => setAgentOnly((v) => !v)} /> Show only these
+                  </label>
+                </>
+              ) : (
+                <div className="foot">No mapped place was named in the answer.</div>
+              )}
+            </div>
+          )}
           <div className="map-card">
             <h3>Incident severity</h3>
             {["high", "medium", "low"].map((risk) => (

@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
 import { Paperclip, Send, ShieldCheck, Sparkles, X } from "lucide-react";
 import Panel from "./Panel.jsx";
-import { api } from "../api/client.js";
+import { Link } from "react-router-dom";
 import { MAX_FILES } from "../hooks/useAssistant.js";
-import { extractSources } from "../lib/agents.js";
+import { deriveAgentSteps, extractSources } from "../lib/agents.js";
+import { parseAnalysis } from "../lib/markdown.js";
 
 const TABS = {
   General: ["Which areas are most affected and what resources should be deployed?", "Summarise the current emergency situation in Chennai."],
@@ -13,61 +14,109 @@ const TABS = {
 };
 const ACCEPT = ".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm,.pdf,.docx,.txt";
 
-// Human approval: the system recommends and never dispatches; the coordinator decides.
-function ReviewBar({ goal }) {
-  const [state, setState] = useState({ decision: null, error: null, busy: false });
-  async function decide(decision) {
-    setState({ decision: null, error: null, busy: true });
-    try {
-      await api.reviewRecommendation(goal || "AI recommendation", decision);
-      setState({ decision, error: null, busy: false });
-    } catch (error) {
-      setState({ decision: null, error: error.message, busy: false });
-    }
-  }
-  if (state.decision) {
-    return <div className="review-bar"><span className={`badge ${state.decision === "approved" ? "badge-ok" : "badge-warn"}`}>You {state.decision} this recommendation</span></div>;
-  }
+// Keep the first sentences of the answer so the reply stays short; the rest is behind "Full report".
+export function shorten(text, max = 280) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")) + (end > 80 ? "" : "…");
+}
+
+const DETAIL_LINKS = [
+  ["/agent-monitor", "Agent trace"],
+  ["/evidence-search", "Evidence"],
+  ["/knowledge-graph", "Graph"],
+  ["/reports", "Reports"],
+];
+
+const MAX_TABLE_ROWS = 6;
+
+function DataTable({ head, rows, caption, tone }) {
   return (
-    <div className="review-bar">
-      <span className="foot">Review this recommendation. Nothing is dispatched automatically.</span>
-      <button className="mini-btn" disabled={state.busy} onClick={() => decide("approved")}>Approve</button>
-      <button className="mini-btn reject" disabled={state.busy} onClick={() => decide("rejected")}>Reject</button>
-      {state.error && <span className="bad-text" role="alert">{state.error}</span>}
+    <div className="table-wrap">
+      <table className="data-table">
+        <caption>{caption}</caption>
+        <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r} className={tone ? tone(row) : undefined}>{row.map((cell, c) => <td key={c}>{cell}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-function AssistantMessage({ result, canReview }) {
+const stateTone = (row) => (row[1] === "OK" ? "row-ok" : "row-warn");
+
+function AssistantMessage({ result }) {
   const [full, setFull] = useState(false);
   const sources = extractSources(result);
+  const steps = deriveAgentSteps(result, false);
+  const answer = result.analysis || result.final_response || "No answer was returned.";
+  const { tables, prose } = parseAnalysis(answer);
+  const summary = shorten(prose || answer, 240);
+  const main = tables[0];
+  const hidden = main ? Math.max(0, main.rows.length - MAX_TABLE_ROWS) : 0;
+  const tasks = [...(result.research_results || []), ...(result.blocked_results || [])];
+  const problems = tasks.filter((t) => t.status !== "completed" || t.evidence_status === "not_found" || t.evidence_status === "partially_supported");
   return (
     <div className="msg msg-ai">
       <div className="avatar" aria-hidden="true"><ShieldCheck size={16} /></div>
       <div className="msg-body">
-        <div className="answer">{result.analysis || result.final_response || "No answer was returned."}</div>
-        <div className="badges">
-          <span className="badge">Goal: {String(result.goal_status || "unknown").replaceAll("_", " ")}</span>
-          <span className={`badge ${result.validation_status === "supported" ? "badge-ok" : "badge-warn"}`}>
-            Validation: {String(result.validation_status || "unknown").replaceAll("_", " ")}
-          </span>
-        </div>
+        <div className="answer">{summary}</div>
+        {main && (
+          <>
+            <DataTable head={main.head} rows={main.rows.slice(0, MAX_TABLE_ROWS)} caption="Priority actions" />
+            {hidden > 0 && <div className="foot">+{hidden} more row(s) in the full report.</div>}
+          </>
+        )}
+        <DataTable
+          caption="Agent status"
+          head={["Agent", "Status", "Result"]}
+          rows={steps.map((s) => [s.label.replace(" Agents", "").replace(" Agent", ""), s.state === "done" ? "OK" : "Check", s.note])}
+          tone={stateTone}
+        />
+        {problems.length > 0 && (
+          <DataTable
+            caption="Needs attention"
+            head={["Task", "State", "Why"]}
+            rows={problems.map((t) => [`${t.task_id}: ${shorten(t.task, 60)}`, t.status === "blocked" ? "Blocked" : t.status === "failed" ? "Failed" : "Weak evidence", shorten(t.result, 140)])}
+            tone={() => "row-warn"}
+          />
+        )}
         {sources.length > 0 && (
           <div className="sources">
             <span>Sources:</span>
-            {sources.map((name) => <span className="chip" key={name}>{name}</span>)}
+            {sources.slice(0, 3).map((name) => <span className="chip" key={name}>{name}</span>)}
+            {sources.length > 3 && <span className="chip">+{sources.length - 3} more</span>}
           </div>
         )}
         {result.media_evidence?.length > 0 && (
           <div className="note">AI-extracted from uploaded files; unverified. Check the originals before acting.</div>
         )}
-        {result.final_response && (
-          <button className="link-btn" onClick={() => setFull((v) => !v)}>
-            {full ? "Hide full report" : "Show full report"}
-          </button>
+        <div className="detail-links">
+          <span>More details:</span>
+          {result.final_response && (
+            <button className="link-btn" onClick={() => setFull((v) => !v)}>{full ? "Hide full report" : "Full report"}</button>
+          )}
+          {DETAIL_LINKS.map(([to, label]) => <Link key={to} className="link-btn" to={to}>{label}</Link>)}
+        </div>
+        {full && (
+          <>
+            {tables.slice(1).map((t, i) => <DataTable key={i} head={t.head} rows={t.rows} caption={`Table ${i + 2}`} />)}
+            {main && hidden > 0 && <DataTable head={main.head} rows={main.rows.slice(MAX_TABLE_ROWS)} caption="Remaining priority actions" />}
+            {tasks.length > 0 && (
+              <DataTable
+                caption="Research tasks"
+                head={["Task", "Status", "Evidence", "Acceptance"]}
+                rows={tasks.map((t) => [t.task, t.status, String(t.evidence_status).replaceAll("_", " "), String(t.acceptance_status || "not assessed").replaceAll("_", " ")])}
+              />
+            )}
+            <pre className="report">{result.final_response}</pre>
+          </>
         )}
-        {full && <pre className="report">{result.final_response}</pre>}
-        {canReview && <ReviewBar goal={result.goal} />}
       </div>
     </div>
   );
@@ -126,10 +175,10 @@ export default function AskPanel({ assistant, canUse }) {
           ) : message.error ? (
             <div className="msg msg-error" role="alert" key={index}>{message.text}</div>
           ) : (
-            <AssistantMessage key={index} result={message.result} canReview={canUse} />
+            <AssistantMessage key={index} result={message.result} />
           ),
         )}
-        {running && <div className="thinking" role="status">Coordinating… this can take a minute.</div>}
+        {running && <div className="thinking" role="status">Agents are working… complex requests can take several minutes.</div>}
       </div>
 
       {!canUse && <div className="note">The AI assistant is available to Coordinators.</div>}
