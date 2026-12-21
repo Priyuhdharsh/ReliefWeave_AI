@@ -93,7 +93,7 @@ function AssistantMessage({ result }) {
             {sources.length > 3 && <span className="chip">+{sources.length - 3} more</span>}
           </div>
         )}
-        {result.media_evidence?.length > 0 && (
+        {result.media_evidence?.some((m) => m.media_type !== "weather") && (
           <div className="note">AI-extracted from uploaded files; unverified. Check the originals before acting.</div>
         )}
         <div className="detail-links">

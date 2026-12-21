@@ -9,7 +9,7 @@ const STAGES = [
 ];
 
 export function deriveAgentSteps(result, running) {
-  const hasMedia = Boolean(result?.media_evidence?.length);
+  const hasMedia = Boolean(result?.media_evidence?.some((m) => m.media_type !== "weather"));
   const stages = hasMedia
     ? [{ key: "intake", label: "Multimodal Intake", detail: "Converts uploads to text" }, ...STAGES]
     : STAGES;
@@ -32,7 +32,7 @@ export function deriveAgentSteps(result, running) {
   return stages.map((stage) => {
     switch (stage.key) {
       case "intake": {
-        const bad = result.media_evidence.filter((m) => m.status !== "used").length;
+        const bad = result.media_evidence.filter((m) => m.media_type !== "weather" && m.status !== "used").length;
         return { ...stage, state: bad ? "warn" : "done", note: bad ? `${bad} file(s) not processed` : "Done" };
       }
       case "supervisor":

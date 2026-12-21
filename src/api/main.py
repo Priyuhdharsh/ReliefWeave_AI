@@ -637,10 +637,19 @@ def coordinate_emergency(
         # that is relevant to the goal but was not attached to this request.
         from src.services.evidence_index_service import retrieve_for_goal
 
-        retrieved = retrieve_for_goal(
-            db, request.goal, exclude_attachment_ids=set(request.attachment_ids)
+        # A pure weather question has nothing to do with previously indexed images, so
+        # skip them: they only pull the answer off topic.
+        from src.services.weather_service import is_weather_only, live_weather_evidence
+
+        retrieved = (
+            []
+            if is_weather_only(request.goal)
+            else retrieve_for_goal(
+                db, request.goal, exclude_attachment_ids=set(request.attachment_ids)
+            )
         )
-        media_evidence = media_evidence + retrieved
+        # Live weather for weather questions (the knowledge base has none).
+        media_evidence = live_weather_evidence(request.goal) + media_evidence + retrieved
 
         resources = get_rag_resources()
 
