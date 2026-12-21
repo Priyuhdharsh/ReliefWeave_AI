@@ -98,7 +98,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 /* map */
 .map-wrap { position: relative; flex: 1; min-height: 380px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .map { position: absolute; inset: 0; background: #0a1020; }
-.map-controls { position: absolute; top: 10px; right: 10px; z-index: 500; display: grid; gap: 8px; }
+.map-controls { position: absolute; top: 10px; right: 10px; z-index: 500; display: grid; gap: 8px; max-height: calc(100% - 20px); overflow-y: auto; }
 .map-card { background: rgba(10, 16, 36, .9); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font-size: .74rem; min-width: 150px; }
 .map-card h3 { font-size: .74rem; margin-bottom: 6px; }
 .check { display: flex; align-items: center; gap: 6px; margin: 3px 0; cursor: pointer; } .check.disabled { color: var(--muted); cursor: not-allowed; }
@@ -199,3 +199,11 @@ progress { width: 280px; }
 .agent-tag { color: #22d3ee; font-size: .72rem; margin: 2px 0 4px; }
 .agent-card { border-color: #22d3ee; }
 @media (prefers-reduced-motion: reduce) { .agent-pulse { animation: none; opacity: .8; } }
+
+.weather-card { min-width: 230px; }
+.weather-now { font-size: .9rem; margin-bottom: 2px; }
+.weather-now strong { font-size: 1.15rem; }
+.weather-alert { margin: 6px 0; padding: 4px 8px; border-radius: 6px; background: rgba(255, 176, 32, .15); border: 1px solid #ffb020; color: #ffb020; font-weight: 600; }
+.weather-days { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: .72rem; }
+.weather-days th, .weather-days td { text-align: left; padding: 2px 4px; border-top: 1px solid var(--line); white-space: nowrap; }
+.weather-days th { font-weight: 600; }

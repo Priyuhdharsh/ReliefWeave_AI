@@ -10,6 +10,8 @@ import McpTools from "../components/McpTools.jsx";
 import LatestIncidents from "../components/LatestIncidents.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { useRagas } from "../hooks/useRagas.js";
+import { weatherRequested } from "../lib/weather.js";
+import { useForecast } from "../hooks/useForecast.js";
 import { useWeather } from "../hooks/useWeather.js";
 import { computeKpis, formatNumber } from "../lib/metrics.js";
 
@@ -20,6 +22,8 @@ export default function Dashboard() {
   const assistant = data.assistant;
   const ragas = useRagas(isCoordinator);
   const weather = useWeather();
+  const wantsWeather = weatherRequested(assistant.lastResult);
+  const forecast = useForecast(wantsWeather);
   const kpi = computeKpis(data);
   const failed = Object.keys(data.errors);
 
@@ -43,7 +47,7 @@ export default function Dashboard() {
 
       <div className="row-main">
         <AskPanel assistant={assistant} canUse={isCoordinator} />
-        <ImpactMap incidents={data.incidents} shelters={data.shelters} hospitals={data.hospitals} resources={data.resources} agentResult={assistant.lastResult} />
+        <ImpactMap incidents={data.incidents} shelters={data.shelters} hospitals={data.hospitals} resources={data.resources} agentResult={assistant.lastResult} weather={wantsWeather ? forecast : null} />
       </div>
 
       <div className="row-lower">

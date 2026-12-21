@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { Map as MapIcon } from "lucide-react";
 import Panel from "./Panel.jsx";
 import { agentAnswerText, mentionedIds } from "../lib/mapMatch.js";
+import { HEAVY_RAIN_MM } from "../lib/weather.js";
 import { RISK_LABEL, hasCoordinates, isActive, riskLevel } from "../lib/metrics.js";
 
 const CHENNAI = [13.0827, 80.2707];
@@ -39,7 +40,36 @@ function FitTo({ positions }) {
   return null;
 }
 
-export default function ImpactMap({ incidents, shelters, hospitals, resources, agentResult = null }) {
+const dayName = (date) => new Date(`${date}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric" });
+
+function WeatherCard({ weather }) {
+  if (!weather || weather.status === "loading") return <div className="map-card weather-card"><h3>Weather · Chennai</h3><div className="foot">Loading…</div></div>;
+  if (weather.status === "error") return <div className="map-card weather-card"><h3>Weather · Chennai</h3><div className="foot">Weather unavailable.</div></div>;
+  const { now, days, heavyRain } = weather.forecast;
+  return (
+    <div className="map-card weather-card">
+      <h3>Weather · Chennai</h3>
+      <div className="weather-now"><strong>{now.temperature}°C</strong> {now.label}</div>
+      <div className="foot">Humidity {now.humidity ?? "n/a"}% · Wind {now.wind ?? "n/a"} km/h</div>
+      {heavyRain && <div className="weather-alert" role="alert">Heavy rain expected (≥{HEAVY_RAIN_MM} mm in a day)</div>}
+      <table className="weather-days" aria-label="3-day outlook">
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.date}>
+              <th scope="row">{dayName(d.date)}</th>
+              <td>{d.label}</td>
+              <td>{d.min ?? "–"}–{d.max ?? "–"}°</td>
+              <td>{d.rain ?? "–"} mm{d.chance !== null ? ` · ${d.chance}%` : ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="foot">Open-Meteo model, not an IMD bulletin.</div>
+    </div>
+  );
+}
+
+export default function ImpactMap({ incidents, shelters, hospitals, resources, agentResult = null, weather = null }) {
   const [agentOnly, setAgentOnly] = useState(false);
   const [visible, setVisible] = useState({ incidents: true, shelters: true, hospitals: true, resources: true });
 
@@ -96,6 +126,7 @@ export default function ImpactMap({ incidents, shelters, hospitals, resources, a
         </MapContainer>
 
         <div className="map-controls">
+          {weather && <WeatherCard weather={weather} />}
           <div className="map-card">
             <h3>Layers</h3>
             {LAYERS.map((layer) => (
