@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.usefixtures("offline_ai")
+
+
 
 from src.schemas.crag_schema import CRAGEvaluation
 from src.workflows.crag_router import route_crag_decision

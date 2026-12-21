@@ -586,6 +586,13 @@ def analysis_agent_node(state: SupervisorState) -> dict:
         "9. Items marked 'Live data' (for example weather) are current readings from a "
         "public service, not uploads: use them as evidence, name their source, and never "
         "call them an official IMD bulletin.\n"
+        "10. If live weather evidence contains a 'SEVERE WEATHER ALERT', the final answer "
+        "must include a short 'Precautions and preparedness' section: move people from "
+        "low-lying or flood-prone areas to shelters, secure essentials (drinking water, "
+        "food, medicines, torches, power banks, documents), avoid flooded roads and "
+        "electrical hazards, keep emergency contacts and communication channels ready, "
+        "and follow official IMD and local authority warnings (mausam.imd.gov.in). "
+        "State that the alert comes from a forecast model, not an official warning.\n"
         if media_block
         else ""
     )

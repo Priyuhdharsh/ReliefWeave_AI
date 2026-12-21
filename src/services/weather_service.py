@@ -40,6 +40,12 @@ CODES = {
     95: "Thunderstorm", 96: "Thunderstorm", 99: "Thunderstorm",
 }
 
+# Severe-weather thresholds. Heavy rain is IMD's "heavy rainfall" (64.5 mm or more in 24 h);
+# the wind limit is a conservative project choice, not an IMD category.
+HEAVY_RAIN_MM = 64.5
+STRONG_WIND_KMH = 50
+SEVERE_CODES = {82: "violent rain showers", 95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with hail"}
+
 _PLACE = re.compile(r"\b(?:for|in|at|near|of)\s+([A-Z][\w.'-]*(?:\s+[A-Z][\w.'-]*){0,2})")
 _NOT_PLACES = {"IMD", "India", "The", "A", "An", "What", "Which"}
 
@@ -83,6 +89,24 @@ def _num(value, unit="", digits=0):
     return "n/a" if value is None else f"{round(value, digits):g}{unit}"
 
 
+def severe_conditions(data: dict) -> list[str]:
+    """Plain-language findings for days that cross a severe-weather threshold (empty if none)."""
+    daily = data.get("daily") or {}
+    findings = []
+    for i, day in enumerate(daily.get("time") or []):
+        def at(key):
+            values = daily.get(key) or []
+            return values[i] if i < len(values) else None
+        rain, wind, code = at("precipitation_sum"), at("wind_speed_10m_max"), at("weather_code")
+        if rain is not None and rain >= HEAVY_RAIN_MM:
+            findings.append(f"{day}: heavy rainfall, {_num(rain, ' mm', 1)} forecast (IMD heavy-rain level is {HEAVY_RAIN_MM:g} mm/24 h)")
+        if wind is not None and wind >= STRONG_WIND_KMH:
+            findings.append(f"{day}: strong wind, up to {_num(wind, ' km/h')}")
+        if code in SEVERE_CODES:
+            findings.append(f"{day}: {SEVERE_CODES[code]} expected")
+    return findings
+
+
 def format_forecast(place: dict, data: dict, now: datetime | None = None) -> str:
     now = now or datetime.now(IST)
     where = ", ".join(str(p) for p in (place.get("name"), place.get("admin1"), place.get("country")) if p)
@@ -105,6 +129,10 @@ def format_forecast(place: dict, data: dict, now: datetime | None = None) -> str
             f"- {day}: {CODES.get(at('weather_code'), 'n/a')}, {_num(at('temperature_2m_min'))}-{_num(at('temperature_2m_max'), ' C')}, "
             f"rain {_num(at('precipitation_sum'), ' mm', 1)} (chance {_num(at('precipitation_probability_max'), '%')}), "
             f"max wind {_num(at('wind_speed_10m_max'), ' km/h')}")
+    severe = severe_conditions(data)
+    if severe:
+        lines.append("SEVERE WEATHER ALERT (from the forecast model, not an official warning):")
+        lines.extend(f"- {finding}" for finding in severe)
     return "\n".join(lines)
 
 

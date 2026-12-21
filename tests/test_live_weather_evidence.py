@@ -45,3 +45,23 @@ def test_never_raises_and_ignores_other_goals():
     assert ws.live_weather_evidence("Which hospitals have beds?") == []
     with patch.object(ws, "_fetch_forecast", side_effect=RuntimeError("down")):
         assert ws.live_weather_evidence("weather forecast for Chennai") == []
+
+
+def test_severe_weather_alert_is_added_only_when_thresholds_are_crossed():
+    assert ws.severe_conditions(FORECAST) == []
+    assert "SEVERE WEATHER ALERT" not in ws.format_forecast(PLACE, FORECAST)
+
+    severe = {**FORECAST, "daily": {**FORECAST["daily"], "precipitation_sum": [80.0, 0],
+                                    "wind_speed_10m_max": [25, 55], "weather_code": [65, 95]}}
+    findings = ws.severe_conditions(severe)
+    assert any("heavy rainfall" in f and "2026-12-21" in f for f in findings)
+    assert any("strong wind" in f and "2026-12-22" in f for f in findings)
+    assert any("thunderstorm" in f for f in findings)
+    text = ws.format_forecast(PLACE, severe)
+    assert "SEVERE WEATHER ALERT" in text and "not an official warning" in text
+
+
+def test_precautions_rule_is_in_the_agent_prompt():
+    from pathlib import Path
+    source = Path(ws.__file__).parents[1].joinpath("workflows", "supervisor_worker.py").read_text()
+    assert "SEVERE WEATHER ALERT" in source and "Precautions and preparedness" in source
