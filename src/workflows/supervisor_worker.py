@@ -56,6 +56,8 @@ class ResearchWorkerInput(TypedDict):
     previous_results: list[str]
     # Text extracted from uploaded images, videos and documents (optional).
     media_evidence: NotRequired[list[dict]]
+    # Live operational facts retrieved from the knowledge graph (optional).
+    graph_context: NotRequired[str]
 
 
 class SupervisorState(TypedDict):
@@ -337,10 +339,13 @@ def route_to_research_agents(state: SupervisorState):
             "task": task,
             "previous_results": previous_results,
         }
-        # Every Research Agent sees the uploaded evidence as well as the
-        # knowledge base. Text-only requests keep the original payload.
+        # Every Research Agent can use uploaded evidence, live operational
+        # graph facts, and MCP knowledge-base evidence independently.
         if state.get("media_evidence"):
             payload["media_evidence"] = state["media_evidence"]
+
+        if state.get("graph_context"):
+            payload["graph_context"] = state["graph_context"]
 
         sends.append(Send("research_agent", payload))
 
@@ -432,6 +437,23 @@ def make_research_agent(resources: dict):
                         "MCP unavailable; continuing with uploaded evidence only."
                     )
                     external_evidence = []
+                # Operational graph facts are a separate evidence source from
+                # MCP knowledge documents. Retain both for task execution and
+                # downstream evidence validation; do not treat graph context
+                # as proof of facts it does not actually contain.
+                graph_context = (
+                    worker_input.get("graph_context") or ""
+                ).strip()
+                if graph_context:
+                    external_evidence = [
+                        {
+                            "content": graph_context,
+                            "source": "Operational Knowledge Graph (Live Database)",
+                            "score": None,
+                        }
+                    ] + list(external_evidence)
+                    print("Operational graph evidence added.")
+
                 print("MCP evidence items:", len(external_evidence))
 
                 if media_items:

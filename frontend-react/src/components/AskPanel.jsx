@@ -50,6 +50,17 @@ function DataTable({ head, rows, caption, tone }) {
 
 const stateTone = (row) => (row[1] === "OK" ? "row-ok" : "row-warn");
 
+function validationLabel(status) {
+  const labels = {
+    supported: "Supported by retrieved evidence",
+    partially_supported: "Partially supported — review required",
+    not_found: "Not verified — evidence not found",
+    unsupported: "Unsupported by retrieved evidence",
+    pending: "Validation pending",
+  };
+  return labels[status] || "Validation status unavailable";
+}
+
 function AssistantMessage({ result }) {
   const [full, setFull] = useState(false);
   const sources = extractSources(result);
@@ -66,6 +77,14 @@ function AssistantMessage({ result }) {
       <div className="avatar" aria-hidden="true"><ShieldCheck size={16} /></div>
       <div className="msg-body">
         <div className="answer">{summary}</div>
+        <section className={`validation-banner ${result.validation_status === "supported" ? "validation-ok" : "validation-warning"}`} role="status" aria-label="Overall answer validation">
+          <strong>Overall answer validation: {validationLabel(result.validation_status)}</strong>
+          {result.validation_reason && <p>{result.validation_reason}</p>}
+          {result.validation_status !== "supported" && (
+            <p><strong>Before acting:</strong> Treat recommendations as provisional and confirm critical details with the responsible response team.</p>
+          )}
+          <small>Task completion and individual task evidence are separate from validation of the consolidated answer.</small>
+        </section>
         {main && (
           <>
             <DataTable head={main.head} rows={main.rows.slice(0, MAX_TABLE_ROWS)} caption="Priority actions" />
