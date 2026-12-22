@@ -1,0 +1,131 @@
+{
+  "generated_at": "2026-12-22T14:03:56.097126+00:00",
+  "finished_at": "2026-12-22T14:06:22.147359+00:00",
+  "ragas_version": "0.4.4",
+  "evaluator_llm": "gpt-4.1-mini",
+  "evaluator_embeddings": "text-embedding-3-small",
+  "references_status": "draft",
+  "total_questions": 5,
+  "scored_questions": 4,
+  "not_scored_questions": 1,
+  "aggregate": {
+    "faithfulness": {
+      "mean": 1.0,
+      "n": 4
+    },
+    "answer_relevancy": {
+      "mean": 0.9516,
+      "n": 4
+    },
+    "context_precision": {
+      "mean": 0.7708,
+      "n": 4
+    },
+    "context_recall": {
+      "mean": 0.5625,
+      "n": 4
+    }
+  },
+  "results": [
+    {
+      "query_id": "Q001",
+      "question": "Where can disaster-affected families get food assistance?",
+      "reference": "Disaster-affected families can approach designated relief centres to request food assistance. Emergency food distribution centres provide essential food supplies to displaced families, and priority is given to vulnerable individuals and families who have lost access to their regular food supply.",
+      "answer": "Disaster-affected families can get food assistance by approaching designated relief centres. The specific locations of these centres are not specified in the provided information.",
+      "contexts": [
+        "RELIEFWEAVE AI – FOOD ASSISTANCE\n\nFood assistance is provided to families affected by natural disasters such as floods, earthquakes and cyclones.",
+        "Families affected by disasters can approach designated relief centres to request food assistance."
+      ],
+      "evidence_status": "sufficient",
+      "status": "scored",
+      "reason": null,
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9453,
+        "context_precision": 0.5,
+        "context_recall": 0.5
+      },
+      "errors": {}
+    },
+    {
+      "query_id": "Q002",
+      "question": "Where can disaster-affected families get emergency shelter assistance?",
+      "reference": "Families who have lost their homes can contact designated relief centres to request temporary shelter support. Temporary shelters provide safe accommodation for displaced individuals and families, and relief organizations coordinate shelter arrangements. Special attention is given to children, elderly individuals and people with disabilities.",
+      "answer": "Disaster-affected families can get emergency shelter assistance by contacting designated relief centres to request temporary shelter support. The specific locations or names of these relief centres are not specified in the provided information.",
+      "contexts": [
+        "RELIEFWEAVE AI – SHELTER ASSISTANCE\n\nShelter assistance is provided to families who have lost their homes due to natural disasters such as floods, earthquakes and cyclones.",
+        "Temporary shelters provide safe accommodation for displaced individuals and families.",
+        "Families who have lost their homes can contact designated relief centres to request temporary shelter support."
+      ],
+      "evidence_status": "sufficient",
+      "status": "scored",
+      "reason": null,
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9548,
+        "context_precision": 0.5833,
+        "context_recall": 0.5
+      },
+      "errors": {}
+    },
+    {
+      "query_id": "Q003",
+      "question": "Where can disaster-affected people get medical assistance?",
+      "reference": "Medical assistance is provided to people injured or affected by disasters. Emergency medical teams coordinate healthcare support, and temporary medical camps provide basic healthcare services to people who cannot access regular healthcare facilities. Priority goes to injured individuals, elderly people, children and people with existing healthcare needs.",
+      "answer": "Disaster-affected people can get medical assistance from emergency medical teams that coordinate healthcare support and from temporary medical camps providing basic healthcare services. Specific locations for these services are not specified.",
+      "contexts": [
+        "RELIEFWEAVE AI – MEDICAL ASSISTANCE\n\nMedical assistance is provided to individuals injured or affected by natural disasters such as floods, earthquakes and cyclones.",
+        "Emergency medical teams coordinate healthcare support for disaster-affected communities.",
+        "Temporary medical camps provide basic healthcare services to people who cannot access regular healthcare facilities."
+      ],
+      "evidence_status": "sufficient",
+      "status": "scored",
+      "reason": null,
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9455,
+        "context_precision": 1.0,
+        "context_recall": 0.75
+      },
+      "errors": {}
+    },
+    {
+      "query_id": "Q004",
+      "question": "Where can disaster-affected families get clean drinking water?",
+      "reference": "Relief organizations arrange drinking water distribution for families living in disaster-affected areas. Water distribution centres provide safe drinking water to displaced individuals and communities.",
+      "answer": "Disaster-affected families can get clean drinking water through drinking water distribution arranged by relief organizations. Specific locations or distribution points are not specified in the provided information.",
+      "contexts": [
+        "Relief organizations arrange drinking water distribution for families living in disaster-affected areas.",
+        "Sanitation and clean water facilities are important for protecting the health and well-being of disaster-affected families.",
+        "RELIEFWEAVE AI – WATER ASSISTANCE\n\nClean drinking water is an essential requirement for communities affected by natural disasters such as floods, earthquakes and cyclones."
+      ],
+      "evidence_status": "sufficient",
+      "status": "scored",
+      "reason": null,
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.961,
+        "context_precision": 1.0,
+        "context_recall": 0.5
+      },
+      "errors": {}
+    },
+    {
+      "query_id": "Q005",
+      "question": "What do volunteers do during disaster relief operations?",
+      "reference": "Volunteers support affected communities during disaster relief operations. Relief organizations coordinate volunteers to distribute food, water, medical supplies and other essential resources. Volunteers help identify families who need immediate assistance and communicate their needs to relief coordinators, and they assist with emergency supply distribution and temporary shelter activities.",
+      "answer": "During disaster relief operations, volunteers typically assist with a variety of tasks including distributing food and water, providing first aid, helping with search and rescue efforts, setting up shelters, clearing debris, offering emotional support to affected individuals, assisting with logistics and communication, and helping to rebuild damaged infrastructure. Their roles can vary depending on the specific needs of the disaster and the skills of the volunteers.",
+      "contexts": [],
+      "evidence_status": "not_required",
+      "status": "not_scored",
+      "reason": "No context was retrieved, so there is nothing to score against.",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_precision": null,
+        "context_recall": null
+      },
+      "errors": {}
+    }
+  ]
+}

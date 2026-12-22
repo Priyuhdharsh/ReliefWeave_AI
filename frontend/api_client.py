@@ -19,6 +19,7 @@ def api_base_url():
 
 def _request(method, path, *, authenticated=True, **kwargs):
     headers = kwargs.pop("headers", {})
+    raw = kwargs.pop("raw", False)
     if authenticated:
         token = st.session_state.get("access_token")
         if not token:
@@ -57,6 +58,8 @@ def _request(method, path, *, authenticated=True, **kwargs):
             detail = "The request was rejected."
         raise APIError(response.status_code, detail)
 
+    if raw:
+        return response.content
     if response.status_code == 204 or not response.content:
         return None
     try:
@@ -115,3 +118,24 @@ def patch(path, payload):
 
 def delete(path):
     return _request("DELETE", path)
+
+
+def post_file(path, file_name, file_bytes, data=None):
+    """Upload one file as multipart form data (evidence uploads)."""
+    return _request(
+        "POST",
+        path,
+        files={"file": (file_name, file_bytes)},
+        data=data or {},
+        timeout=120,
+    )
+
+
+def post_action(path):
+    """POST with no body, for long-running actions such as AI analysis."""
+    return _request("POST", path, timeout=int(os.getenv("RW_API_TIMEOUT_SECONDS", "180")))
+
+
+def get_bytes(path):
+    """Download a binary response, such as an uploaded evidence file."""
+    return _request("GET", path, raw=True, timeout=120)

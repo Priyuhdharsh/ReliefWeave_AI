@@ -147,3 +147,32 @@ Critical decisions remain under human control.
 | UI | Streamlit |
 | Testing | Pytest |
 | Deployment | Docker |
+
+
+## Knowledge Graph and Graph RAG
+
+`src/knowledge_graph/` builds a NetworkX graph from the live database and the knowledge-base documents, with no LLM calls.
+
+- **Nodes:** incident, hospital, shelter, resource, location, category (food, water, medical, shelter, volunteer), evidence and document.
+- **Edges:** `LOCATED_IN`, `NEEDS`, `PROVIDES`, `COVERS`, `HAS_EVIDENCE`, and `NEAR` (haversine distance, within 25 km, nearest 3 per type).
+- **Graph RAG** (`graph_rag.py`): find seed entities in the question, spread 1-4 hops with score decay, then return numbered entities (`[N1]`) and relationships (`[R1]`) that can be cited.
+- **API:** `/knowledge-graph` (summary), `/export`, `/node/{id}`, `/query` (optional `generate_answer`), `/rebuild`. Permissions are `graph:read` (Coordinator, Stakeholder) and `graph:build` (Coordinator).
+- **Agents:** `/emergency/coordinate` adds graph facts to the Analysis and Validation agents (`graph_context`).
+- The graph is cached for 30 seconds and rebuilt from the database after that.
+
+
+## Multimodal RAG
+
+Uploaded images, video keyframes and documents become searchable text units that are embedded and stored in `evidence_chunks` (caption-then-embed).
+
+- **Index:** `POST /attachments/{id}/index` (`evidence:index`, Coordinator) extracts units with `media_analysis.extract_index_units` and embeds them. Re-indexing replaces the old chunks, and a failed run keeps the old index. `DELETE /attachments/{id}/index` removes it. Deleting an attachment removes its chunks.
+- **Search:** `POST /evidence/search` ranks chunks across all modalities by 0.75 × cosine similarity + 0.25 × keyword overlap. It supports `modality`, `incident_id` and `top_k` filters, and each result carries a locator (`page 3`, `t=12s`). `GET /evidence/index` shows index status. Chunks built with a different embedding model are flagged stale and skipped.
+- **Agents:** `/emergency/coordinate` adds relevant indexed evidence to `media_evidence`, so agents and the validator treat it as AI-extracted, unverified data. Nothing is embedded when the index is empty.
+
+
+## Audit, human approval and system status
+
+- **Audit log** (`audit_logs` table): sign-ins, failed sign-ins, every POST/PUT/PATCH/DELETE request (user, role, path, status) and every review decision. Reads are not logged and a logging failure never affects a request. `GET /audit` (Coordinator).
+- **Human approval:** `POST /emergency/review` records that the coordinator approved or rejected an AI recommendation. The system never dispatches.
+- **System status:** `GET /system/status` (Coordinator) shows models, retrieval weights, MCP catalog and data counts. It never returns secrets. `GET /me/permissions` shows the current role's permissions.
+- **Startup:** missing tables are created automatically. Existing tables and data are untouched.

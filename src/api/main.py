@@ -1,10 +1,18 @@
 
+from contextlib import asynccontextmanager
 from functools import lru_cache
 import logging
+import os
+import threading
 
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request
 
 from src.api.auth_router import router as auth_router
+from src.api.attachments_router import router as attachments_router
+from src.api.evaluation_router import router as evaluation_router
+from src.api.knowledge_graph_router import router as knowledge_graph_router
+from src.api.evidence_search_router import router as evidence_search_router
+from src.api.system_router import router as system_router
 from src.auth.permissions import require_permission, get_current_user
 from src.auth.models import User
 from pydantic import BaseModel, Field
@@ -41,7 +49,34 @@ from src.services import (
 logger = logging.getLogger(__name__)
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Create any table that is missing (for example evidence_chunks and audit_logs
+    # after an upgrade). Existing tables and data are left untouched.
+    try:
+        from src.database.database import Base, engine
+        from src.database import init_db  # noqa: F401 - registers every model
+
+        Base.metadata.create_all(bind=engine)
+    except Exception:
+        logger.exception("Could not create missing database tables")
+
+    # Load the RAG resources (documents, FAISS, BM25, reranker) in the background, so the
+    # first query does not pay for it and time out. Set RELIEFWEAVE_WARMUP=0 to disable.
+    if os.getenv("RELIEFWEAVE_WARMUP", "1") != "0":
+        def _warm_up():
+            try:
+                get_rag_resources()
+                logger.info("RAG resources are ready.")
+            except Exception:
+                logger.exception("RAG warm-up failed; the first query will retry loading.")
+
+        threading.Thread(target=_warm_up, name="rag-warmup", daemon=True).start()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="ReliefWeave AI",
     description="Emergency Response and Resource Coordination Platform",
     version="0.2.0",
@@ -49,10 +84,48 @@ app = FastAPI(
 
 
 app.include_router(auth_router)
+app.include_router(attachments_router)
+app.include_router(evaluation_router)
+app.include_router(knowledge_graph_router)
+app.include_router(evidence_search_router)
+app.include_router(system_router)
+
+
+@app.middleware("http")
+async def audit_writes(request: Request, call_next):
+    """Record who changed what. Reads are not logged; failures never affect the response."""
+    response = await call_next(request)
+    try:
+        path = request.url.path
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"} and path not in {"/emergency/review", "/auth/login"}:
+            from src.auth.security import decode_access_token
+            from src.services import audit_service
+
+            username = role = None
+            header = request.headers.get("authorization", "")
+            if header.lower().startswith("bearer "):
+                try:
+                    payload = decode_access_token(header[7:])
+                    username, role = payload.get("sub"), payload.get("role")
+                except Exception:
+                    pass
+            action = "request"
+            get_session = app.dependency_overrides.get(get_db, get_db)
+            generator = get_session()
+            db = next(generator)
+            try:
+                audit_service.record(db, action, username, role, request.method, path, response.status_code)
+            finally:
+                generator.close()
+    except Exception:
+        logger.exception("Audit logging failed")
+    return response
 
 
 class EmergencyRequest(BaseModel):
     goal: str = Field(min_length=10, max_length=2000)
+    # Evidence (images, short videos, documents) uploaded through /attachments.
+    attachment_ids: list[int] = Field(default_factory=list, max_length=5)
 
 
 # =====================================================
@@ -541,17 +614,55 @@ def delete_shelter_endpoint(
 # =====================================================
 
 @app.post("/emergency/coordinate", dependencies=[Depends(require_permission("ai:use"))])
-def coordinate_emergency(request: EmergencyRequest):
+def coordinate_emergency(
+    request: EmergencyRequest,
+    db: Session = Depends(get_db),
+):
     try:
         from src.workflows.supervisor_worker import (
             run_supervisor_worker
         )
+        from src.services.multimodal_context import (
+            collect_media_evidence,
+            public_view,
+        )
+
+        # Multimodal intake: turn uploaded files into text for every agent.
+        try:
+            media_evidence = collect_media_evidence(db, request.attachment_ids)
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error))
+
+        # Multimodal RAG: add indexed evidence (images, video moments, documents)
+        # that is relevant to the goal but was not attached to this request.
+        from src.services.evidence_index_service import retrieve_for_goal
+
+        # A pure weather question has nothing to do with previously indexed images, so
+        # skip them: they only pull the answer off topic.
+        from src.services.weather_service import is_weather_only, live_weather_evidence
+
+        retrieved = (
+            []
+            if is_weather_only(request.goal)
+            else retrieve_for_goal(
+                db, request.goal, exclude_attachment_ids=set(request.attachment_ids)
+            )
+        )
+        # Live weather for weather questions (the knowledge base has none).
+        media_evidence = live_weather_evidence(request.goal) + media_evidence + retrieved
 
         resources = get_rag_resources()
+
+        # Graph RAG: connected facts from the live operational knowledge graph.
+        from src.services.knowledge_graph_service import context_for_goal
+
+        graph_context = context_for_goal(db, request.goal)
 
         result = run_supervisor_worker(
             goal=request.goal,
             resources=resources,
+            media_evidence=media_evidence,
+            graph_context=graph_context,
         )
 
         return {
@@ -571,7 +682,12 @@ def coordinate_emergency(request: EmergencyRequest):
             "blocked_results": result.get(
                 "blocked_results", []
             ),
+            "media_evidence": public_view(media_evidence),
+            "graph_context": graph_context,
         }
+
+    except HTTPException:
+        raise
 
     except ValueError as error:
         raise HTTPException(
