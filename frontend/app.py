@@ -11,13 +11,16 @@ from frontend.api_client import APIError
 from frontend.components.dashboard import render_dashboard
 from frontend.components.hospitals import render_hospitals
 from frontend.components.data_modules import render_data_module
+from frontend.components.evidence import render_evidence
+from frontend.components.evaluations import render_evaluations
+from frontend.components.assistant_media import render_attach_panel, upload_new_files, render_media_results, reset_attach_panel
 
 st.set_page_config(page_title="ReliefWeave AI | Command Center", page_icon="🌊", layout="wide", initial_sidebar_state="expanded")
 
 NAVIGATION = {
-    "Coordinator": ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "AI Assistant", "Agent Monitor", "RAG Pipeline", "Evaluations", "Analytics", "Reports", "MCP Tools", "Settings", "Audit Logs", "Profile"],
-    "Hospital": ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Reports", "Settings", "Profile"],
-    "Stakeholder": ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Analytics", "Reports", "Settings", "Profile"],
+    "Coordinator": ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Evidence", "AI Assistant", "Agent Monitor", "RAG Pipeline", "Evaluations", "Analytics", "Reports", "MCP Tools", "Settings", "Audit Logs", "Profile"],
+    "Hospital": ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Evidence", "Reports", "Settings", "Profile"],
+    "Stakeholder": ["Dashboard", "Incidents", "Resources", "Hospitals", "Shelters", "Evidence", "Analytics", "Reports", "Settings", "Profile"],
 }
 
 CSS = """
@@ -165,22 +168,32 @@ def render_ai_assistant():
                     st.session_state.ai_pending_message = prompt
                     st.rerun()
 
+    existing_ids, new_files = render_attach_panel()
+
     for message in st.session_state.ai_chat_history:
         with st.chat_message(message["role"]): st.markdown(message["content"])
 
     pending = st.session_state.pop("ai_pending_message", None)
+    pending_ids = st.session_state.pop("ai_pending_attachment_ids", [])
+    existing_ids = list(dict.fromkeys(list(existing_ids) + list(pending_ids)))
     user_prompt = st.chat_input("Describe the emergency objective…")
     if pending or user_prompt:
         prompt = (pending or user_prompt).strip()
         if not prompt:
             st.warning("Please enter an emergency objective.")
+        elif len(existing_ids) + len(new_files) > 5:
+            st.warning("Attach at most 5 files per request.")
         else:
-            st.session_state.ai_chat_history.append({"role": "user", "content": prompt})
-            with st.chat_message("user"): st.markdown(prompt)
+            attached_names = [f.name for f in new_files] + [f"evidence #{i}" for i in existing_ids]
+            shown = prompt + (f"\n\n📎 Attached: {', '.join(attached_names)}" if attached_names else "")
+            st.session_state.ai_chat_history.append({"role": "user", "content": shown})
+            with st.chat_message("user"): st.markdown(shown)
             with st.chat_message("assistant"):
-                with st.spinner("Analysing objective and coordinating response…"):
+                with st.spinner("Extracting evidence and coordinating response…" if attached_names else "Analysing objective and coordinating response…"):
                     try:
-                        result = api.post("/emergency/coordinate", {"goal": prompt})
+                        attachment_ids = list(existing_ids) + (upload_new_files(new_files) if new_files else [])
+                        result = api.post("/emergency/coordinate", {"goal": prompt, "attachment_ids": attachment_ids})
+                        reset_attach_panel()
                         st.session_state.last_coordination = result
                         answer = result.get("final_response") or "The workflow completed without returning a final response."
                         st.markdown(answer)
@@ -202,6 +215,7 @@ def render_ai_assistant():
         c.metric("Evidence items", len(result.get("research_results") or []))
         left, right = st.columns([1.05, 1], gap="medium")
         with left, st.container(border=True):
+            render_media_results(result)
             st.markdown("**Actual workflow response**")
             st.write(result.get("final_response") or "No final response returned.")
             st.markdown("**Validation explanation**")
@@ -221,6 +235,8 @@ def render_ai_assistant():
                 ("Expose reasoning / analysis", "analysis", bool(result.get("analysis"))),
                 ("Return research evidence", "research_results", bool(result.get("research_results"))),
             ]
+            if result.get("media_evidence"):
+                checks.append(("Process uploaded evidence", "media_evidence", any(m.get("status") == "used" for m in result["media_evidence"])))
             for expected, field, passed in checks:
                 badge = "<span style='color:#63dfb4;font-weight:800'>PRESENT</span>" if passed else "<span style='color:#ffbd75;font-weight:800'>MISSING</span>"
                 st.markdown(f"<div style='display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #26334c'><span style='font-size:.72rem;color:#d0d9e9'>{expected}<br><small style='color:#8294b2'>Actual: {field}</small></span>{badge}</div>", unsafe_allow_html=True)
@@ -341,6 +357,8 @@ def render_page(page):
     if page=="Dashboard": render_dashboard(st.session_state.username,role)
     elif page=="Hospitals": render_hospitals(role)
     elif page in ("Incidents","Resources","Shelters"): render_data_module(page,role)
+    elif page=="Evidence": render_evidence(role)
+    elif page=="Evaluations": render_evaluations(role)
     elif page=="AI Assistant": render_ai_assistant()
     else: render_connected_status(page)
 

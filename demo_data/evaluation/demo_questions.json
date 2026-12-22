@@ -1,0 +1,23 @@
+[
+  {
+    "id": "demo-road-blockage-001",
+    "question": "What should the response team verify before coordinating a road diversion for the synthetic Washermanpet blockage?",
+    "reference_answer": "Confirm the reported location, time, obstruction type and passability; treat unverified reports as leads; coordinate route assessment with the authorized traffic control function; keep emergency access clear only where safe; and record the diversion, approving authority and review time.",
+    "source": "DEMO_EMERGENCY_RESPONSE_PLAYBOOK.md",
+    "synthetic": true
+  },
+  {
+    "id": "demo-ambulance-001",
+    "question": "What checks are required before an ambulance transfer in the demo scenario?",
+    "reference_answer": "Confirm patient count, urgency, pickup point and safe access; confirm receiving-facility capacity through a verified operational channel; track dispatched, available and completed units separately; and protect patient identity.",
+    "source": "DEMO_EMERGENCY_RESPONSE_PLAYBOOK.md",
+    "synthetic": true
+  },
+  {
+    "id": "demo-shelter-001",
+    "question": "How should available shelter capacity and relief supplies be calculated and tracked?",
+    "reference_answer": "Verify shelter operating status, safe access, capacity and occupancy. Available places equal capacity minus occupied count. Track supplies as total, allocated and available quantities, and recheck before referral.",
+    "source": "DEMO_EMERGENCY_RESPONSE_PLAYBOOK.md",
+    "synthetic": true
+  }
+]

@@ -33,3 +33,6 @@ Thumbs.db
 *.db
 *.sqlite
 *.sqlite3
+
+# Uploaded evidence files (images, videos, documents)
+data/uploads/

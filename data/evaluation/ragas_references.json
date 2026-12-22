@@ -1,0 +1,11 @@
+{
+  "status": "draft",
+  "note": "DRAFT reference answers written from the chunks graded 2 (relevant) in ground_truth.json. They have NOT been reviewed by a person. They were derived from the same documents the system retrieves from, so context recall and precision measure coverage of those documents, not independent truth. Review and edit each answer, then change status to \"reviewed\".",
+  "references": {
+    "Q001": "Disaster-affected families can approach designated relief centres to request food assistance. Emergency food distribution centres provide essential food supplies to displaced families, and priority is given to vulnerable individuals and families who have lost access to their regular food supply.",
+    "Q002": "Families who have lost their homes can contact designated relief centres to request temporary shelter support. Temporary shelters provide safe accommodation for displaced individuals and families, and relief organizations coordinate shelter arrangements. Special attention is given to children, elderly individuals and people with disabilities.",
+    "Q003": "Medical assistance is provided to people injured or affected by disasters. Emergency medical teams coordinate healthcare support, and temporary medical camps provide basic healthcare services to people who cannot access regular healthcare facilities. Priority goes to injured individuals, elderly people, children and people with existing healthcare needs.",
+    "Q004": "Relief organizations arrange drinking water distribution for families living in disaster-affected areas. Water distribution centres provide safe drinking water to displaced individuals and communities.",
+    "Q005": "Volunteers support affected communities during disaster relief operations. Relief organizations coordinate volunteers to distribute food, water, medical supplies and other essential resources. Volunteers help identify families who need immediate assistance and communicate their needs to relief coordinators, and they assist with emergency supply distribution and temporary shelter activities."
+  }
+}

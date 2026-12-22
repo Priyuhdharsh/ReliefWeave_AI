@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.usefixtures("offline_ai")
+
+
 from langchain_core.documents import Document
 
 from src.retrieval.vector_store import (
